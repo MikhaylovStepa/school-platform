@@ -38,6 +38,7 @@ class Topic(Base):
     room_code = Column(String(50), unique=True, index=True, nullable=False)
     description = Column(Text, nullable=True)
     theory_content = Column(Text, nullable=True)
+    is_archived = Column(Boolean, default=False, nullable=False, index=True)
     sort_order = Column(Integer, default=0)
 
     subject = relationship("Subject", back_populates="topics")
@@ -57,6 +58,7 @@ class Task(Base):
     options_json = Column(Text, nullable=True) # JSON array of options if choice
     hint = Column(Text, nullable=True)
     media_url = Column(String(500), nullable=True)
+    is_archived = Column(Boolean, default=False, nullable=False, index=True)
 
     topic = relationship("Topic", back_populates="tasks")
     attempts = relationship("TaskAttempt", back_populates="task", cascade="all, delete-orphan")

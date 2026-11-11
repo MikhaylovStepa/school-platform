@@ -14,6 +14,13 @@ def ensure_schema_migrations(db: Session):
         db.rollback()
 
     try:
+        db.execute(text("ALTER TABLE topics ADD COLUMN IF NOT EXISTS is_archived BOOLEAN DEFAULT FALSE;"))
+        db.execute(text("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS is_archived BOOLEAN DEFAULT FALSE;"))
+        db.commit()
+    except Exception:
+        db.rollback()
+
+    try:
         db.execute(text("""
             UPDATE tasks 
             SET task_type = 'prime_factorization', options_json = '{"numbers": [72, 96]}' 
@@ -3351,6 +3358,237 @@ $$a = \\frac{a \\cdot n}{n}$$
     ]
     upsert_topic_tasks(db, fractions_prop_topic.id, fractions_prop_tasks_data)
 
+    # =========================================================================
+    # 6th Grade: Mathematics Topic 29 - Fraction Reduction (Скорочення дробів)
+    # =========================================================================
+    theory_fraction_reduction_6 = """### 📖 Теоретичний матеріал: Скорочення звичайних дробів
+
+---
+
+#### 1. Що означає скоротити дріб?
+**Скороченням дробу** називають ділення чисельника і знаменника на їхній спільний дільник, відмінний від 1.
+
+> **Основна властивість дробу:** Якщо чисельник і знаменник дробу поділити на одне й те саме натуральне число, то отримаємо дріб, що дорівнює даному:
+> $$\\frac{a}{b} = \\frac{a : k}{b : k}$$ (де $k > 1$ — спільний дільник чисел $a$ та $b$).
+
+**Приклад:**
+$$\\frac{12}{18} = \\frac{12 : 2}{18 : 2} = \\frac{6}{9}$$ *(поділили на 2)*
+$$\\frac{6}{9} = \\frac{6 : 3}{9 : 3} = \\frac{2}{3}$$ *(поділили на 3)*
+
+---
+
+#### 2. Нескоротний дріб:
+Дріб називають **нескоротним**, якщо його чисельник і знаменник є **взаємно простими числами**, тобто не мають інших спільних дільників, крім 1 (їхній $\\text{НСД}(a, b) = 1$).
+
+> **Приклади нескоротних дробів:** $\\frac{2}{3}, \\frac{3}{4}, \\frac{5}{7}, \\frac{7}{10}, \\frac{11}{13}$.
+
+---
+
+#### 3. Як скоротити дріб на найбільше число (на НСД) за один крок?
+Щоб одразу отримати нескоротний дріб:
+1. **Розкладіть чисельник і знаменник на прості множники** за допомогою вертикальної схеми;
+2. **Знайдіть найбільший спільний дільник (НСД)** чисельника та знаменника — перемножте всі спільні прості множники;
+3. **Поділіть чисельник і знаменник на знайдений НСД**.
+
+**Приклад знаходження НСД для скорочення $\\frac{24}{36}$:**
+- $24 = 2 \\cdot 2 \\cdot 2 \\cdot 3$
+- $36 = 2 \\cdot 2 \\cdot 3 \\cdot 3$
+- Спільні множники: $2, 2, 3$
+- $\\text{НСД}(24, 36) = 2 \\cdot 2 \\cdot 3 = 12$
+- Скорочуємо: $\\frac{24 : 12}{36 : 12} = \\frac{2}{3}$.
+"""
+
+    fraction_reduction_topic = db.query(Topic).filter_by(subject_id=subject.id, slug="math-6-fraction-reduction").first()
+    if not fraction_reduction_topic:
+        fraction_reduction_topic = Topic(
+            subject_id=subject.id,
+            name="Звичайні дроби. Скорочення дробів",
+            slug="math-6-fraction-reduction",
+            room_code="math-6-fraction-reduction",
+            description="Тренувальні завдання (20 завдань): скорочення звичайних дробів на будь-який спільний множник (1-10) та повне скорочення на НСД із розкладанням чисельника й знаменника на прості множники (11-20).",
+            theory_content=theory_fraction_reduction_6,
+            is_archived=False,
+            sort_order=29
+        )
+        db.add(fraction_reduction_topic)
+        db.commit()
+        db.refresh(fraction_reduction_topic)
+    else:
+        fraction_reduction_topic.room_code = "math-6-fraction-reduction"
+        fraction_reduction_topic.name = "Звичайні дроби. Скорочення дробів"
+        fraction_reduction_topic.description = "Тренувальні завдання (20 завдань): скорочення звичайних дробів на будь-який спільний множник (1-10) та повне скорочення на НСД із розкладанням чисельника й знаменника на прості множники (11-20)."
+        fraction_reduction_topic.theory_content = theory_fraction_reduction_6
+        fraction_reduction_topic.is_archived = False
+        fraction_reduction_topic.sort_order = 29
+        db.commit()
+
+    fraction_reduction_tasks_data = [
+        # Tasks 1-10: Reduce fraction by any number (Answer format a/b)
+        {
+            "task_order": 1,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{4}{6}",
+            "task_type": "fraction_input",
+            "correct_answer": "2/3",
+            "options_json": json.dumps({"original": "4/6", "numerator": 4, "denominator": 6}, ensure_ascii=False),
+            "hint": "Поділіть чисельник 4 і знаменник 6 на 2: 4:2 / 6:2 = 2/3."
+        },
+        {
+            "task_order": 2,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{6}{8}",
+            "task_type": "fraction_input",
+            "correct_answer": "3/4",
+            "options_json": json.dumps({"original": "6/8", "numerator": 6, "denominator": 8}, ensure_ascii=False),
+            "hint": "Поділіть чисельник 6 і знаменник 8 на 2: 6:2 / 8:2 = 3/4."
+        },
+        {
+            "task_order": 3,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{10}{15}",
+            "task_type": "fraction_input",
+            "correct_answer": "2/3",
+            "options_json": json.dumps({"original": "10/15", "numerator": 10, "denominator": 15}, ensure_ascii=False),
+            "hint": "Поділіть чисельник 10 і знаменник 15 на 5: 10:5 / 15:5 = 2/3."
+        },
+        {
+            "task_order": 4,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{12}{16}",
+            "task_type": "fraction_input",
+            "correct_answer": "3/4|6/8",
+            "options_json": json.dumps({"original": "12/16", "numerator": 12, "denominator": 16}, ensure_ascii=False),
+            "hint": "Можна скоротити на 2 (отримаємо 6/8) або на 4 (отримаємо 3/4)."
+        },
+        {
+            "task_order": 5,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{14}{21}",
+            "task_type": "fraction_input",
+            "correct_answer": "2/3",
+            "options_json": json.dumps({"original": "14/21", "numerator": 14, "denominator": 21}, ensure_ascii=False),
+            "hint": "Поділіть чисельник 14 і знаменник 21 на 7: 14:7 / 21:7 = 2/3."
+        },
+        {
+            "task_order": 6,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{15}{20}",
+            "task_type": "fraction_input",
+            "correct_answer": "3/4",
+            "options_json": json.dumps({"original": "15/20", "numerator": 15, "denominator": 20}, ensure_ascii=False),
+            "hint": "Поділіть чисельник 15 і знаменник 20 на 5: 15:5 / 20:5 = 3/4."
+        },
+        {
+            "task_order": 7,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{12}{18}",
+            "task_type": "fraction_input",
+            "correct_answer": "2/3|6/9|4/6",
+            "options_json": json.dumps({"original": "12/18", "numerator": 12, "denominator": 18}, ensure_ascii=False),
+            "hint": "Можна скоротити на 2 (6/9), на 3 (4/6) або на 6 (2/3)."
+        },
+        {
+            "task_order": 8,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{18}{24}",
+            "task_type": "fraction_input",
+            "correct_answer": "3/4|9/12|6/8",
+            "options_json": json.dumps({"original": "18/24", "numerator": 18, "denominator": 24}, ensure_ascii=False),
+            "hint": "Можна скоротити на 2 (9/12), на 3 (6/8) або на 6 (3/4)."
+        },
+        {
+            "task_order": 9,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{20}{30}",
+            "task_type": "fraction_input",
+            "correct_answer": "2/3|10/15|4/6",
+            "options_json": json.dumps({"original": "20/30", "numerator": 20, "denominator": 30}, ensure_ascii=False),
+            "hint": "Можна скоротити на 10 (2/3), на 2 (10/15) або на 5 (4/6)."
+        },
+        {
+            "task_order": 10,
+            "question": "Скоротіть дріб на будь-яке число (у відповіді запишіть скорочений дріб a/b):\n\\frac{24}{36}",
+            "task_type": "fraction_input",
+            "correct_answer": "2/3|12/18|8/12|6/9|4/6",
+            "options_json": json.dumps({"original": "24/36", "numerator": 24, "denominator": 36}, ensure_ascii=False),
+            "hint": "Можна скоротити на 12 (2/3), на 2 (12/18), на 3 (8/12), на 4 (6/9) або на 6 (4/6)."
+        },
+
+        # Tasks 11-20: Reduce fraction by largest number (GCD). Factorize numerator & denominator into prime factors.
+        {
+            "task_order": 11,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 24 та знаменник 36 на прості множники у схемі нижче.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{24}{36}",
+            "task_type": "prime_factorization",
+            "correct_answer": "2/3",
+            "options_json": json.dumps({"numbers": [24, 36], "mode": "fraction_reduce_gcd", "numerator": 24, "denominator": 36, "gcd_factors": [2, 2, 3], "gcd": 12, "simplified": "2/3"}, ensure_ascii=False),
+            "hint": "24 = 2·2·2·3, 36 = 2·2·3·3. Спільні прості множники: 2, 2, 3. НСД(24, 36) = 12. Ділимо: 24:12 = 2, 36:12 = 3. Відповідь: 2/3."
+        },
+        {
+            "task_order": 12,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 28 та знаменник 42 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{28}{42}",
+            "task_type": "prime_factorization",
+            "correct_answer": "2/3",
+            "options_json": json.dumps({"numbers": [28, 42], "mode": "fraction_reduce_gcd", "numerator": 28, "denominator": 42, "gcd_factors": [2, 7], "gcd": 14, "simplified": "2/3"}, ensure_ascii=False),
+            "hint": "28 = 2·2·7, 42 = 2·3·7. Спільні множники: 2, 7. НСД(28, 42) = 14. Ділимо: 28:14 = 2, 42:14 = 3. Відповідь: 2/3."
+        },
+        {
+            "task_order": 13,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 36 та знаменник 48 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{36}{48}",
+            "task_type": "prime_factorization",
+            "correct_answer": "3/4",
+            "options_json": json.dumps({"numbers": [36, 48], "mode": "fraction_reduce_gcd", "numerator": 36, "denominator": 48, "gcd_factors": [2, 2, 3], "gcd": 12, "simplified": "3/4"}, ensure_ascii=False),
+            "hint": "36 = 2·2·3·3, 48 = 2·2·2·2·3. Спільні множники: 2, 2, 3. НСД(36, 48) = 12. Ділимо: 36:12 = 3, 48:12 = 4. Відповідь: 3/4."
+        },
+        {
+            "task_order": 14,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 45 та знаменник 60 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{45}{60}",
+            "task_type": "prime_factorization",
+            "correct_answer": "3/4",
+            "options_json": json.dumps({"numbers": [45, 60], "mode": "fraction_reduce_gcd", "numerator": 45, "denominator": 60, "gcd_factors": [3, 5], "gcd": 15, "simplified": "3/4"}, ensure_ascii=False),
+            "hint": "45 = 3·3·5, 60 = 2·2·3·5. Спільні множники: 3, 5. НСД(45, 60) = 15. Ділимо: 45:15 = 3, 60:15 = 4. Відповідь: 3/4."
+        },
+        {
+            "task_order": 15,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 48 та знаменник 72 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{48}{72}",
+            "task_type": "prime_factorization",
+            "correct_answer": "2/3",
+            "options_json": json.dumps({"numbers": [48, 72], "mode": "fraction_reduce_gcd", "numerator": 48, "denominator": 72, "gcd_factors": [2, 2, 2, 3], "gcd": 24, "simplified": "2/3"}, ensure_ascii=False),
+            "hint": "48 = 2·2·2·2·3, 72 = 2·2·2·3·3. Спільні множники: 2, 2, 2, 3. НСД(48, 72) = 24. Ділимо: 48:24 = 2, 72:24 = 3. Відповідь: 2/3."
+        },
+        {
+            "task_order": 16,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 54 та знаменник 90 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{54}{90}",
+            "task_type": "prime_factorization",
+            "correct_answer": "3/5",
+            "options_json": json.dumps({"numbers": [54, 90], "mode": "fraction_reduce_gcd", "numerator": 54, "denominator": 90, "gcd_factors": [2, 3, 3], "gcd": 18, "simplified": "3/5"}, ensure_ascii=False),
+            "hint": "54 = 2·3·3·3, 90 = 2·3·3·5. Спільні множники: 2, 3, 3. НСД(54, 90) = 18. Ділимо: 54:18 = 3, 90:18 = 5. Відповідь: 3/5."
+        },
+        {
+            "task_order": 17,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 42 та знаменник 70 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{42}{70}",
+            "task_type": "prime_factorization",
+            "correct_answer": "3/5",
+            "options_json": json.dumps({"numbers": [42, 70], "mode": "fraction_reduce_gcd", "numerator": 42, "denominator": 70, "gcd_factors": [2, 7], "gcd": 14, "simplified": "3/5"}, ensure_ascii=False),
+            "hint": "42 = 2·3·7, 70 = 2·5·7. Спільні множники: 2, 7. НСД(42, 70) = 14. Ділимо: 42:14 = 3, 70:14 = 5. Відповідь: 3/5."
+        },
+        {
+            "task_order": 18,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 60 та знаменник 84 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{60}{84}",
+            "task_type": "prime_factorization",
+            "correct_answer": "5/7",
+            "options_json": json.dumps({"numbers": [60, 84], "mode": "fraction_reduce_gcd", "numerator": 60, "denominator": 84, "gcd_factors": [2, 2, 3], "gcd": 12, "simplified": "5/7"}, ensure_ascii=False),
+            "hint": "60 = 2·2·3·5, 84 = 2·2·3·7. Спільні множники: 2, 2, 3. НСД(60, 84) = 12. Ділимо: 60:12 = 5, 84:12 = 7. Відповідь: 5/7."
+        },
+        {
+            "task_order": 19,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 72 та знаменник 108 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{72}{108}",
+            "task_type": "prime_factorization",
+            "correct_answer": "2/3",
+            "options_json": json.dumps({"numbers": [72, 108], "mode": "fraction_reduce_gcd", "numerator": 72, "denominator": 108, "gcd_factors": [2, 2, 3, 3], "gcd": 36, "simplified": "2/3"}, ensure_ascii=False),
+            "hint": "72 = 2·2·2·3·3, 108 = 2·2·3·3·3. Спільні множники: 2, 2, 3, 3. НСД(72, 108) = 36. Ділимо: 72:36 = 2, 108:36 = 3. Відповідь: 2/3."
+        },
+        {
+            "task_order": 20,
+            "question": "Скоротіть дріб на найбільше число (НСД).\n1. Розкладіть чисельник 80 та знаменник 120 на прості множники.\n2. Введіть спільні множники через кому для знаходження НСД.\n3. Запишіть скорочений дріб у форматі a/b:\n\\frac{80}{120}",
+            "task_type": "prime_factorization",
+            "correct_answer": "2/3",
+            "options_json": json.dumps({"numbers": [80, 120], "mode": "fraction_reduce_gcd", "numerator": 80, "denominator": 120, "gcd_factors": [2, 2, 2, 5], "gcd": 40, "simplified": "2/3"}, ensure_ascii=False),
+            "hint": "80 = 2·2·2·2·5, 120 = 2·2·2·3·5. Спільні множники: 2, 2, 2, 5. НСД(80, 120) = 40. Ділимо: 80:40 = 2, 120:40 = 3. Відповідь: 2/3."
+        }
+    ]
+    upsert_topic_tasks(db, fraction_reduction_topic.id, fraction_reduction_tasks_data)
+
     # ==========================================
     # 8th Grade: Informatics (Subject & Topics)
     # ==========================================
@@ -6036,5 +6274,125 @@ $$\\text{SSD / HDD (Збережений файл)} \\longrightarrow \\text{RAM 
     ]
 
     upsert_topic_tasks(db, software_os_topic.id, software_os_tasks_data)
+
+    # =========================================================================
+    # 9th Grade: Informatics Topic 6 - Hyperlinks & Collaboration (Гіперпосилання та спільна робота)
+    # =========================================================================
+    theory_hyperlinks_9 = """### 🌐 Практична робота: Гіперпосилання в текстовому документі. Спільна робота над документом
+#### Тема: Структура документа, гіперпосилання, закладки та організація спільного доступу (9 клас)
+
+---
+
+#### 📂 Навчальні матеріали та файли до практичної роботи:
+- 📄 **Вихідний документ («Українська поезія»):** [Завантажити Vykhidnyi_dokument_Ukrainska_poeziia.docx](/static/materials/9class/hyperlinks/Vykhidnyi_dokument_Ukrainska_poeziia.docx)
+- 📋 **Інструкційна картка (Google Документи):** [Завантажити Instruktsiia_9_Google_Docs_tilky_meniu.docx](/static/materials/9class/hyperlinks/Instruktsiia_9_Google_Docs_tilky_meniu.docx)
+- 📋 **Інструкційна картка (Microsoft Word 2016):** [Завантажити Instruktsiia_9_Word2016_tilky_meniu.docx](/static/materials/9class/hyperlinks/Instruktsiia_9_Word2016_tilky_meniu.docx)
+
+---
+
+#### 🎯 Мета практичної роботи:
+1. Навчитися структурувати текстовий документ за допомогою стилів заголовків (**Заголовок 1**, **Заголовок 2**).
+2. Створити дворівневий автоматичний або ручний зміст на першій сторінці.
+3. Додати **внутрішні гіперпосилання** зі змісту до відповідних розділів і віршів у документі (через закладки / посилання на заголовки).
+4. Додати **зовнішні вебпосилання** на біографії поетів (у Вікіпедії) та тексти творів (у Вікіджерелах).
+5. Налаштувати **спільний доступ** до створеного Google Документа (режим «Коментатор» або «Редактор») та надіслати посилання на перевірку вчителю.
+
+---
+
+#### 📋 Покроковий алгоритм виконання в Google Документах:
+
+### Крок 1. Підготовка документа в Google Drive
+1. Завантажте вихідний файл `Vykhidnyi_dokument_Ukrainska_poeziia.docx` на свій **Google Диск**.
+2. Відкрийте файл за допомогою **Google Документів** (файл автоматично сконвертується у хмарний формат).
+3. Збережіть файл під назвою: **«Вправа 2.5 Прізвище_Ім'я»**.
+
+### Крок 2. Форматування заголовків стилями
+- Для імен поетів (*Тарас Шевченко*, *Леся Українка*) застосуйте стиль: **Вставка ➔ Заголовок 1** (Heading 1).
+- Для назв поезій (*«Садок вишневий коло хати»*, *«Заповіт»*, *«Стояла я і слухала весну»*, *«Хотіла б я піснею стати»*) застосуйте стиль: **Вставка ➔ Заголовок 2** (Heading 2).
+
+### Крок 3. Створення змісту на 1-й сторінці
+1. Вставте розрив сторінки перед основним текстом: **Вставка ➔ Розрив ➔ Розрив сторінки** (`Ctrl + Enter`).
+2. На першій сторінці напишіть заголовок **«ЗМІСТ»** (вирівняйте по центру, напівжирний).
+3. Оформіть структуру змісту з іменами поетів та назвами творів.
+
+### Крок 4. Створення внутрішніх гіперпосилань
+1. Виділіть пункт у змісті (наприклад, назву поезії або ім'я автора).
+2. Натисніть **Вставка ➔ Посилання** (або комбінація `Ctrl + K`).
+3. У вікні посилання виберіть **«Заголовки та закладки»** ➔ оберіть відповідний заголовок у тексті документа.
+4. Перевірте роботу: клік на посилання має переміщувати курсор до потрібного фрагмента тексту.
+
+### Крок 5. Створення зовнішніх гіперпосилань (Інтернет-джерела)
+Виділіть імена авторів і назви віршів у тексті та додайте відповідні зовнішні посилання через `Ctrl + K`:
+
+| Елемент у документі | Призначення посилання | URL-адреса |
+| :--- | :--- | :--- |
+| **Тарас Шевченко** | Стаття у Вікіпедії | `https://uk.wikipedia.org/wiki/Тарас_Шевченко` |
+| **Садок вишневий...** | Текст у Вікіджерелах | `https://uk.wikisource.org/wiki/Садок_вишневий_коло_хати` |
+| **Заповіт** | Текст у Вікіджерелах | `https://uk.wikisource.org/wiki/Заповіт` |
+| **Леся Українка** | Стаття у Вікіпедії | `https://uk.wikipedia.org/wiki/Леся_Українка` |
+| **Стояла я і слухала...** | Текст у Вікіджерелах | `https://uk.wikisource.org/wiki/Стояла_я_і_слухала_весну` |
+| **Хотіла б я піснею...** | Текст у Вікіджерелах | `https://uk.wikisource.org/wiki/Хотіла_б_я_піснею_стати` |
+
+---
+
+### Крок 6. Налаштування спільного доступу та здача роботи:
+1. Угорі праворуч у Google Документі натисніть синю кнопку **«Поділитися» (Share)**.
+2. У розділі **«Загальний доступ»** змініть значення з *«Обмежений доступ»* на **«Усі, хто має посилання»**.
+3. Встановіть права доступу: **«Коментатор»** (або **«Редактор»**), щоб вчитель міг залишити коментарі та перевірити структуру.
+4. Натисніть **«Копіювати посилання»**.
+5. Вставте скопійоване посилання у форму нижче на цій сторінці та натисніть **«Надіслати на перевірку»**!
+"""
+
+    hyperlinks_topic = db.query(Topic).filter_by(subject_id=subject_info9.id, slug="info-9-hyperlinks").first()
+    if not hyperlinks_topic:
+        hyperlinks_topic = Topic(
+            subject_id=subject_info9.id,
+            name="Практична робота. Гіперпосилання в документі. Спільна робота над документом",
+            slug="info-9-hyperlinks",
+            room_code="info-9-hyperlinks",
+            description="Практична робота для 9 класу: створення дворівневого змісту, додавання внутрішніх посилань на заголовки/закладки, зовнішніх вебпосилань на твори та авторів, організація спільного доступу в Google Docs.",
+            theory_content=theory_hyperlinks_9,
+            is_archived=False,
+            sort_order=6
+        )
+        db.add(hyperlinks_topic)
+        db.commit()
+        db.refresh(hyperlinks_topic)
+    else:
+        hyperlinks_topic.room_code = "info-9-hyperlinks"
+        hyperlinks_topic.name = "Практична робота. Гіперпосилання в документі. Спільна робота над документом"
+        hyperlinks_topic.description = "Практична робота для 9 класу: створення дворівневого змісту, додавання внутрішніх посилань на заголовки/закладки, зовнішніх вебпосилань на твори та авторів, організація спільного доступу в Google Docs."
+        hyperlinks_topic.theory_content = theory_hyperlinks_9
+        hyperlinks_topic.is_archived = False
+        hyperlinks_topic.sort_order = 6
+        db.commit()
+
+    hyperlinks_tasks_data = [
+        {
+            "task_order": 1,
+            "question": "Здача практичної роботи: вставте посилання на ваш Google Документ зі створеним змістом, гіперпосиланнями та відкритим доступом (режим коментатора або редактора):",
+            "task_type": "google_doc_url",
+            "correct_answer": "ANY_URL",
+            "options_json": json.dumps({"type": "google_doc_submission", "placeholder": "https://docs.google.com/document/d/..."}, ensure_ascii=False),
+            "hint": "Переконайтеся, що ви надали доступ до документа за посиланням (кнопка 'Поділитися' ➔ 'Усі, хто має посилання' ➔ 'Коментатор' або 'Редактор')."
+        }
+    ]
+    upsert_topic_tasks(db, hyperlinks_topic.id, hyperlinks_tasks_data)
+
+    # =========================================================================
+    # Archive Status Configuration:
+    # Grade 6: All topics except fraction topics are archived.
+    # Other grades: All topics are active (not archived).
+    # =========================================================================
+    all_topics = db.query(Topic).all()
+    for top in all_topics:
+        if top.subject and top.subject.grade and top.subject.grade.slug == "grade-6":
+            if "fraction" in top.slug or "дроб" in top.name.lower():
+                top.is_archived = False
+            else:
+                top.is_archived = True
+        else:
+            top.is_archived = False
+    db.commit()
 
     print("Database seeding completed successfully.")

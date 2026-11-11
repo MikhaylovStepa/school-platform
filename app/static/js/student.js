@@ -1375,13 +1375,15 @@ function renderActiveTask() {
     const isMultiChoice = (task.task_type === "multichoice");
     const isChoice = (task.task_type === "choice") || (options && Array.isArray(options) && options.length > 0 && !isMultiChoice);
     const isSignSequence = (task.task_type === "sign_sequence") || (currentRoomCode === "math-6-brackets-signs");
-    const isPrimeFactor = (task.task_type === "prime_factorization") || (currentRoomCode === "math-6-prime-factorization");
+    const isGoogleDocUrlTask = (task.task_type === "google_doc_url") || (currentRoomCode === "info-9-hyperlinks");
+    const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (options && options.mode === "fraction_reduce_gcd");
+    const isPrimeFactor = (task.task_type === "prime_factorization") || (currentRoomCode === "math-6-prime-factorization") || isFractionReductionGCD;
     const isNumberLinePoint = (task.task_type === "number_line_point");
     const isNumberLineRead = (task.task_type === "number_line_read");
     const isNumberLineMidpoint = (task.task_type === "number_line_midpoint");
     const isCoordinatePlaneRect = (task.task_type === "coordinate_plane_rect");
     const isMixedFraction = (task.task_type === "mixed_fraction");
-    const isFractionInput = (task.task_type === "fraction_input") || (currentRoomCode === "math-6-fractions-sr1" && task.task_order >= 1 && task.task_order <= 5);
+    const isFractionInput = (task.task_type === "fraction_input") || (currentRoomCode === "math-6-fractions-sr1" && task.task_order >= 1 && task.task_order <= 5) || (currentRoomCode === "math-6-fraction-reduction" && task.task_order <= 10) || isFractionReductionGCD;
     const isDecimalInput = (task.task_type === "decimal_input") || (currentRoomCode === "math-6-fractions-sr3" && task.task_order >= 1 && task.task_order <= 10);
 
     if (isChoice || isMultiChoice) {
@@ -1510,17 +1512,41 @@ function renderActiveTask() {
         input.placeholder = "Послідовність знаків (напр. ---)";
         input.readOnly = true;
         input.setAttribute("inputmode", "none");
+    } else if (isGoogleDocUrlTask) {
+        if (inputGroupContainer) inputGroupContainer.classList.remove("hidden");
+        const inputLabel = document.getElementById("answer-input-label");
+        if (inputLabel) inputLabel.textContent = "Посилання на створений Google Документ:";
+        input.placeholder = "https://docs.google.com/document/d/...";
+        input.readOnly = false;
+        input.removeAttribute("inputmode");
+        if (signToggleBtn) signToggleBtn.classList.add("hidden");
+        if (fractionKeypad) fractionKeypad.classList.add("hidden");
+        if (mathKeypad) mathKeypad.classList.add("hidden");
+        submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane mr-2"></i><span>Надіслати Google Документ</span>`;
     } else if (isPrimeFactor) {
         if (inputGroupContainer) inputGroupContainer.classList.remove("hidden");
         if (primeFactorContainer) primeFactorContainer.classList.remove("hidden");
-        if (mathKeypad) mathKeypad.classList.remove("hidden");
-        if (signToggleBtn) signToggleBtn.classList.remove("hidden");
-        if (task.question.includes("НСД") || task.question.includes("найбільший спільний дільник")) {
-            input.placeholder = "НСД або спільні множники (напр. 24 або 2, 2, 2, 3)";
-        } else if (task.question.includes("НСК") || task.question.includes("найменше спільне кратне")) {
-            input.placeholder = "НСК або множники (напр. 84 або 2, 2, 3, 7)";
+        if (signToggleBtn) signToggleBtn.classList.add("hidden");
+        if (isFractionReductionGCD) {
+            if (fractionKeypad) fractionKeypad.classList.remove("hidden");
+            if (fractionKeypadCommaBtn) fractionKeypadCommaBtn.classList.add("hidden");
+            if (fractionKeypadSlashBtn) fractionKeypadSlashBtn.classList.remove("hidden");
+            if (mathKeypad) mathKeypad.classList.add("hidden");
+            input.placeholder = "напр. 2/3";
+            input.readOnly = true;
+            input.setAttribute("inputmode", "none");
+            const inputLabel = document.getElementById("answer-input-label");
+            if (inputLabel) inputLabel.textContent = "Введіть скорочений нескоротний дріб (a/b):";
         } else {
-            input.placeholder = "Прості множники (напр. 2, 2, 2, 3, 3, 7)";
+            if (mathKeypad) mathKeypad.classList.remove("hidden");
+            if (signToggleBtn) signToggleBtn.classList.remove("hidden");
+            if (task.question.includes("НСД") || task.question.includes("найбільший спільний дільник")) {
+                input.placeholder = "НСД або спільні множники (напр. 24 або 2, 2, 2, 3)";
+            } else if (task.question.includes("НСК") || task.question.includes("найменше спільне кратне")) {
+                input.placeholder = "НСК або множники (напр. 84 або 2, 2, 3, 7)";
+            } else {
+                input.placeholder = "Прості множники (напр. 2, 2, 2, 3, 3, 7)";
+            }
         }
         setupPrimeFactorizationState(task);
     } else {
@@ -1831,22 +1857,64 @@ function renderPrimeFactorLadder() {
 
     // Summary of factorized numbers
     if (summaryEl) {
-        const completed = numbers.filter(n => {
-            const factors = factorMap[n] || [];
-            let cur = n;
-            factors.forEach(f => { cur = Math.floor(cur / f); });
-            return cur === 1;
-        });
+        const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
 
-        if (completed.length > 0 && numbers.length > 1) {
+        if (isFractionReductionGCD && numbers.length === 2) {
+            const numA = numbers[0];
+            const numB = numbers[1];
+            const facsA = [...(factorMap[numA] || [])];
+            const facsB = [...(factorMap[numB] || [])];
+            
+            // Find common prime factors
+            const commonFactors = [];
+            const copyB = [...facsB];
+            facsA.forEach(f => {
+                const idx = copyB.indexOf(f);
+                if (idx !== -1) {
+                    commonFactors.push(f);
+                    copyB.splice(idx, 1);
+                }
+            });
+
+            let gcdProduct = 1;
+            commonFactors.forEach(f => { gcdProduct *= f; });
+
             summaryEl.classList.remove("hidden");
-            summaryEl.innerHTML = completed.map(n => {
-                const facs = factorMap[n] || [];
-                return `<div>${n} = ${facs.join(" · ")}</div>`;
-            }).join("");
+            summaryEl.innerHTML = `
+                <div class="space-y-2 p-1 text-center font-sans">
+                    <div class="flex flex-wrap items-center justify-center gap-2 text-xs text-indigo-900 font-bold font-mono">
+                        <span>${numA} = ${facsA.length > 0 ? facsA.join(" · ") : "..."}</span>
+                        <span>•</span>
+                        <span>${numB} = ${facsB.length > 0 ? facsB.join(" · ") : "..."}</span>
+                    </div>
+                    <div class="p-2.5 bg-white/90 rounded-xl border border-indigo-200">
+                        <div class="text-xs text-indigo-700 font-semibold mb-0.5">Спільні прості множники:</div>
+                        <div class="text-sm font-mono font-black text-indigo-950">${commonFactors.length > 0 ? commonFactors.join(", ") : "—"}</div>
+                        <div class="text-sm font-mono font-black text-indigo-700 mt-1">НСД(${numA}, ${numB}) = ${commonFactors.length > 0 ? commonFactors.join(" · ") + " = " + gcdProduct : "..."}</div>
+                    </div>
+                    <div class="text-xs text-indigo-950 font-bold">
+                        Скоротіть дріб на НСД (${gcdProduct > 1 ? gcdProduct : 'НСД'}) та запишіть нескоротний дріб <strong class="text-emerald-700 font-black font-mono text-sm">${gcdProduct > 1 ? Math.round(numA/gcdProduct) + "/" + Math.round(numB/gcdProduct) : "a/b"}</strong> у поле відповіді:
+                    </div>
+                </div>
+            `;
         } else {
-            summaryEl.classList.add("hidden");
-            summaryEl.innerHTML = "";
+            const completed = numbers.filter(n => {
+                const factors = factorMap[n] || [];
+                let cur = n;
+                factors.forEach(f => { cur = Math.floor(cur / f); });
+                return cur === 1;
+            });
+
+            if (completed.length > 0 && numbers.length > 1) {
+                summaryEl.classList.remove("hidden");
+                summaryEl.innerHTML = completed.map(n => {
+                    const facs = factorMap[n] || [];
+                    return `<div>${n} = ${facs.join(" · ")}</div>`;
+                }).join("");
+            } else {
+                summaryEl.classList.add("hidden");
+                summaryEl.innerHTML = "";
+            }
         }
     }
 

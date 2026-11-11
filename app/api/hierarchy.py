@@ -31,6 +31,7 @@ def get_full_hierarchy(db: Session = Depends(get_db)):
                     "slug": t.slug,
                     "room_code": t.room_code,
                     "description": t.description,
+                    "is_archived": bool(t.is_archived),
                     "tasks_count": len(t.tasks)
                 })
             grade_data["subjects"].append(subject_data)

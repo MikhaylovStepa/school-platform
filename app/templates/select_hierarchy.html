@@ -5,12 +5,12 @@
 {% block content %}
 <div class="max-w-6xl mx-auto px-4 py-8 sm:py-12">
     <!-- Header with user greeting -->
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 pb-6 border-b border-slate-200">
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-6 border-b border-slate-200">
         <div>
             <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
                 Навчальна програма
             </h1>
-            <p class="text-slate-600 text-sm mt-1">
+            <p class="text-slate-600 text-sm mt-1" id="hierarchy-subtitle">
                 Оберіть тему або введіть прямий код кабінету для приєднання
             </p>
         </div>
@@ -26,6 +26,11 @@
                 Увійти
             </button>
         </div>
+    </div>
+
+    <!-- Grade Filter Tabs Bar -->
+    <div id="grade-filter-bar" class="flex flex-wrap items-center gap-2 mb-8 bg-slate-100/80 p-1.5 rounded-2xl border border-slate-200">
+        <!-- Rendered dynamically via JS -->
     </div>
 
     <!-- Hierarchy Loading Skeleton -->
@@ -47,17 +52,39 @@
 
 {% block scripts %}
 <script>
+    let allGradesData = [];
+    let currentUserData = null;
+    let selectedGradeSlug = "all";
+    const openArchiveMap = {};
+
     document.addEventListener("DOMContentLoaded", async () => {
         const user = getSavedUser();
         if (!user) {
             window.location.href = "/";
             return;
         }
+        currentUserData = user;
+
+        if (user.role === "student" && user.grade_level) {
+            selectedGradeSlug = `grade-${user.grade_level}`;
+            const subtitleEl = document.getElementById("hierarchy-subtitle");
+            if (subtitleEl) {
+                subtitleEl.textContent = `Вітаємо, ${user.name}! Програма ${user.grade_level} класу (${user.class_letter || 'Б'} клас).`;
+            }
+        }
 
         try {
             const resp = await fetch("/api/hierarchy");
             const data = await resp.json();
-            renderHierarchy(data.grades, user);
+            allGradesData = data.grades || [];
+            
+            // Check if user's grade exists in response
+            if (selectedGradeSlug !== "all" && !allGradesData.some(g => g.slug === selectedGradeSlug)) {
+                selectedGradeSlug = "all";
+            }
+
+            renderGradeFilterTabs();
+            renderHierarchy();
         } catch (e) {
             console.error(e);
             alert("Помилка завантаження програми. Перевірте з'єднання.");
@@ -67,53 +94,183 @@
         }
     });
 
-    function renderHierarchy(grades, user) {
+    function setGradeFilter(slug) {
+        selectedGradeSlug = slug;
+        renderGradeFilterTabs();
+        renderHierarchy();
+    }
+
+    function renderGradeFilterTabs() {
+        const bar = document.getElementById("grade-filter-bar");
+        if (!bar || !allGradesData.length) return;
+        bar.innerHTML = "";
+
+        const userGradeSlug = (currentUserData && currentUserData.grade_level) ? `grade-${currentUserData.grade_level}` : null;
+
+        allGradesData.forEach(grade => {
+            const isUserGrade = (grade.slug === userGradeSlug);
+            const isSelected = (selectedGradeSlug === grade.slug);
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.onclick = () => setGradeFilter(grade.slug);
+
+            let label = grade.name;
+            if (isUserGrade && currentUserData.role === "student") {
+                label = `🌟 Мій клас (${grade.name})`;
+            }
+
+            btn.className = `px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 ${
+                isSelected 
+                    ? "bg-slate-900 text-white shadow-sm" 
+                    : "bg-white hover:bg-slate-200 text-slate-700"
+            }`;
+            btn.innerHTML = `<span>${label}</span>`;
+            bar.appendChild(btn);
+        });
+
+        // "All Grades" tab
+        const allSelected = (selectedGradeSlug === "all");
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.onclick = () => setGradeFilter("all");
+        allBtn.className = `px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 ${
+            allSelected 
+                ? "bg-slate-900 text-white shadow-sm" 
+                : "bg-white hover:bg-slate-200 text-slate-700"
+        }`;
+        allBtn.innerHTML = `<span>Всі класи</span>`;
+        bar.appendChild(allBtn);
+    }
+
+    function toggleArchiveSection(sectionId) {
+        openArchiveMap[sectionId] = !openArchiveMap[sectionId];
+        renderHierarchy();
+    }
+
+    function renderTopicCard(topic, isArchived = false) {
+        const user = currentUserData || {};
+        const studentUrl = `/room/${topic.room_code}`;
+        const teacherUrl = `/teacher/room/${topic.room_code}`;
+        const actionUrl = user.role === "teacher" ? teacherUrl : studentUrl;
+        const actionText = user.role === "teacher" ? "Відкрити кабінет моніторингу" : "Перейти до уроку та завдань";
+        const actionIcon = user.role === "teacher" ? "fa-chalkboard-user" : "fa-play";
+        const actionBtnColor = isArchived 
+            ? "bg-slate-700 hover:bg-slate-800" 
+            : (user.role === "teacher" ? "bg-indigo-600 hover:bg-indigo-700" : "bg-brand-600 hover:bg-brand-700");
+
+        const archiveBadge = isArchived ? `
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
+                <i class="fa-solid fa-box-archive text-amber-700"></i> Архівна тема
+            </span>
+        ` : "";
+
+        return `
+            <div class="bg-white rounded-2xl p-6 border ${isArchived ? 'border-amber-200/80 bg-amber-50/20' : 'border-slate-200'} hover:border-brand-400 hover:shadow-lg transition-all flex flex-col justify-between group">
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                                <i class="fa-solid fa-list-check mr-1 text-brand-600"></i> ${topic.tasks_count} завдань
+                            </span>
+                            ${archiveBadge}
+                        </div>
+                        <span class="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            #${topic.room_code}
+                        </span>
+                    </div>
+                    <h4 class="text-lg font-bold text-slate-900 group-hover:text-brand-600 transition-colors mb-2">
+                        ${topic.name}
+                    </h4>
+                    <p class="text-slate-600 text-xs sm:text-sm line-clamp-2 mb-4">
+                        ${topic.description || "Теорія та тренувальні вправи."}
+                    </p>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100">
+                    <a href="${actionUrl}" class="w-full py-2.5 px-4 rounded-xl ${actionBtnColor} text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition">
+                        <i class="fa-solid ${actionIcon}"></i>
+                        <span>${actionText}</span>
+                    </a>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderHierarchy() {
         const container = document.getElementById("hierarchy-container");
         container.innerHTML = "";
 
-        grades.forEach(grade => {
+        const visibleGrades = selectedGradeSlug === "all" 
+            ? allGradesData 
+            : allGradesData.filter(g => g.slug === selectedGradeSlug);
+
+        if (visibleGrades.length === 0) {
+            container.innerHTML = `
+                <div class="p-12 text-center bg-white rounded-3xl border border-slate-200">
+                    <div class="text-4xl text-slate-300 mb-3"><i class="fa-solid fa-folder-open"></i></div>
+                    <p class="text-slate-600 font-bold">Для обраного класу навчальні теми ще не додано.</p>
+                </div>
+            `;
+            return;
+        }
+
+        visibleGrades.forEach(grade => {
             const gradeSection = document.createElement("div");
             gradeSection.className = "space-y-6";
 
             let subjectsHtml = "";
             grade.subjects.forEach(subject => {
-                let topicsHtml = "";
-                subject.topics.forEach(topic => {
-                    const studentUrl = `/room/${topic.room_code}`;
-                    const teacherUrl = `/teacher/room/${topic.room_code}`;
-                    const actionUrl = user.role === "teacher" ? teacherUrl : studentUrl;
-                    const actionText = user.role === "teacher" ? "Відкрити кабінет моніторингу" : "Перейти до уроку та завдань";
-                    const actionIcon = user.role === "teacher" ? "fa-chalkboard-user" : "fa-play";
-                    const actionBtnColor = user.role === "teacher" ? "bg-indigo-600 hover:bg-indigo-700" : "bg-brand-600 hover:bg-brand-700";
+                const activeTopics = (subject.topics || []).filter(t => !t.is_archived);
+                const archivedTopics = (subject.topics || []).filter(t => t.is_archived);
 
-                    topicsHtml += `
-                        <div class="bg-white rounded-2xl p-6 border border-slate-200 hover:border-brand-400 hover:shadow-lg transition-all flex flex-col justify-between group">
-                            <div>
-                                <div class="flex items-center justify-between gap-2 mb-3">
-                                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                                        <i class="fa-solid fa-list-check mr-1 text-brand-600"></i> ${topic.tasks_count} завдань
-                                    </span>
-                                    <span class="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                                        #${topic.room_code}
-                                    </span>
+                let activeTopicsHtml = "";
+                activeTopics.forEach(topic => {
+                    activeTopicsHtml += renderTopicCard(topic, false);
+                });
+
+                let archivedSectionHtml = "";
+                if (archivedTopics.length > 0) {
+                    const sectionId = `archive-${grade.slug}-${subject.slug}`;
+                    const isOpen = !!openArchiveMap[sectionId];
+
+                    let archivedCardsHtml = "";
+                    archivedTopics.forEach(topic => {
+                        archivedCardsHtml += renderTopicCard(topic, true);
+                    });
+
+                    archivedSectionHtml = `
+                        <div class="mt-6 p-4 sm:p-6 bg-slate-50/90 rounded-3xl border border-slate-200">
+                            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                                <div>
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center text-xs font-bold">
+                                            <i class="fa-solid fa-box-archive"></i>
+                                        </span>
+                                        <h4 class="text-base font-bold text-slate-800">
+                                            Архів попередніх тем (${archivedTopics.length})
+                                        </h4>
+                                    </div>
+                                    <p class="text-xs text-slate-500 mt-0.5">
+                                        Теми минулих уроків та модулів. Доступні для повторення та відпрацювання у будь-який час.
+                                    </p>
                                 </div>
-                                <h4 class="text-lg font-bold text-slate-900 group-hover:text-brand-600 transition-colors mb-2">
-                                    ${topic.name}
-                                </h4>
-                                <p class="text-slate-600 text-xs sm:text-sm line-clamp-2 mb-4">
-                                    ${topic.description || "Теорія та тренувальні вправи."}
-                                </p>
+                                <button type="button" onclick="toggleArchiveSection('${sectionId}')" class="px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-2 ${
+                                    isOpen 
+                                        ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200' 
+                                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                }">
+                                    <i class="fa-solid ${isOpen ? 'fa-eye-slash' : 'fa-box-archive'}"></i>
+                                    <span>${isOpen ? 'Приховати архівні завдання' : `Показати архівні завдання (${archivedTopics.length})`}</span>
+                                    <i class="fa-solid fa-chevron-${isOpen ? 'up' : 'down'} text-[10px]"></i>
+                                </button>
                             </div>
 
-                            <div class="pt-4 border-t border-slate-100">
-                                <a href="${actionUrl}" class="w-full py-2.5 px-4 rounded-xl ${actionBtnColor} text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition">
-                                    <i class="fa-solid ${actionIcon}"></i>
-                                    <span>${actionText}</span>
-                                </a>
+                            <div class="${isOpen ? 'grid' : 'hidden'} grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mt-5 pt-5 border-t border-slate-200">
+                                ${archivedCardsHtml}
                             </div>
                         </div>
                     `;
-                });
+                }
 
                 subjectsHtml += `
                     <div class="space-y-4">
@@ -123,9 +280,18 @@
                             </div>
                             <h3 class="text-xl font-bold text-slate-800">${subject.name}</h3>
                         </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                            ${topicsHtml}
-                        </div>
+
+                        ${activeTopics.length > 0 ? `
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                                ${activeTopicsHtml}
+                            </div>
+                        ` : `
+                            <div class="p-6 bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-500">
+                                Всі теми цього предмета перенесені в архів нижче.
+                            </div>
+                        `}
+
+                        ${archivedSectionHtml}
                     </div>
                 `;
             });

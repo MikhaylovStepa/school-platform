@@ -38,7 +38,7 @@ class TestSchoolPlatform(unittest.TestCase):
         
         math = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
         self.assertIsNotNone(math)
-        self.assertEqual(len(math["topics"]), 28)
+        self.assertEqual(len(math["topics"]), 29)
 
         expected_room_codes = {
             "math-6-add", "math-6-add-2", "math-6-add-3",
@@ -53,7 +53,7 @@ class TestSchoolPlatform(unittest.TestCase):
             "math-6-control-1", "math-6-control-2",
             "math-6-fractions-sr1", "math-6-fractions-sr2",
             "math-6-fractions-sr3", "math-6-fractions-add-sub",
-            "math-6-fractions-prop"
+            "math-6-fractions-prop", "math-6-fraction-reduction"
         }
         actual_room_codes = {t["room_code"] for t in math["topics"]}
         self.assertTrue(expected_room_codes.issubset(actual_room_codes))
@@ -1792,6 +1792,192 @@ class TestSchoolPlatform(unittest.TestCase):
         student_entry = next((s for s in dash_data["students"] if s["user_id"] == user_id), None)
         self.assertIsNotNone(student_entry)
         self.assertEqual(student_entry["solved_count"], 20)
+
+    def test_26_informatics_9class_hyperlinks_collaboration_cabinet(self):
+        # 1. Verify Hierarchy API has Grade 9 -> Informatics -> Hyperlinks topic
+        hierarchy = self.client.get("/api/hierarchy")
+        self.assertEqual(hierarchy.status_code, 200)
+        grade9 = next((g for g in hierarchy.json()["grades"] if g["slug"] == "grade-9"), None)
+        self.assertIsNotNone(grade9)
+
+        informatics = next((s for s in grade9["subjects"] if s["slug"] == "informatics"), None)
+        self.assertIsNotNone(informatics)
+        topic = next((t for t in informatics["topics"] if t["room_code"] == "info-9-hyperlinks"), None)
+        self.assertIsNotNone(topic)
+        self.assertEqual(topic["tasks_count"], 1)
+        self.assertIn("Гіперпосилання", topic["name"])
+        self.assertFalse(topic["is_archived"])
+
+        # 2. Verify static materials are available via HTTP
+        doc_resp = self.client.get("/static/materials/9class/hyperlinks/Vykhidnyi_dokument_Ukrainska_poeziia.docx")
+        self.assertEqual(doc_resp.status_code, 200)
+        self.assertGreater(len(doc_resp.content), 1000)
+
+        instr_docs = self.client.get("/static/materials/9class/hyperlinks/Instruktsiia_9_Google_Docs_tilky_meniu.docx")
+        self.assertEqual(instr_docs.status_code, 200)
+        self.assertGreater(len(instr_docs.content), 1000)
+
+        # 3. Verify HTML Room page
+        room_page = self.client.get("/room/info-9-hyperlinks")
+        self.assertEqual(room_page.status_code, 200)
+
+        # 4. Verify Student session and submitting Google Doc URL
+        device_id = f"test-dev-{uuid.uuid4()}"
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 9 класу (Гіперпосилання)",
+            "device_id": device_id,
+            "grade_level": 9,
+            "class_letter": "А"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        tasks_resp = self.client.get(f"/api/tasks/topic/info-9-hyperlinks?user_id={user_id}")
+        self.assertEqual(tasks_resp.status_code, 200)
+        tasks = tasks_resp.json()["tasks"]
+        self.assertEqual(len(tasks), 1)
+        task = tasks[0]
+        self.assertEqual(task["task_type"], "google_doc_url")
+
+        # Submit valid Google Docs share URL
+        google_doc_link = "https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing"
+        sub_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task["id"],
+            "submitted_answer": google_doc_link,
+            "room_code": "info-9-hyperlinks"
+        })
+        self.assertEqual(sub_resp.status_code, 200)
+        self.assertTrue(sub_resp.json()["is_correct"])
+
+        # 5. Verify teacher dashboard has the student's submission
+        dash_resp = self.client.get("/api/teacher/rooms/info-9-hyperlinks/dashboard")
+        self.assertEqual(dash_resp.status_code, 200)
+        dash_data = dash_resp.json()
+        student_entry = next((s for s in dash_data["students"] if s["user_id"] == user_id), None)
+        self.assertIsNotNone(student_entry)
+        self.assertEqual(student_entry["solved_count"], 1)
+
+    def test_27_math_6class_fraction_reduction_cabinet(self):
+        # 1. Verify Hierarchy API has Grade 6 -> Math -> Fraction reduction topic
+        hierarchy = self.client.get("/api/hierarchy")
+        self.assertEqual(hierarchy.status_code, 200)
+        grade6 = next((g for g in hierarchy.json()["grades"] if g["slug"] == "grade-6"), None)
+        self.assertIsNotNone(grade6)
+
+        math_subj = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
+        self.assertIsNotNone(math_subj)
+        topic = next((t for t in math_subj["topics"] if t["room_code"] == "math-6-fraction-reduction"), None)
+        self.assertIsNotNone(topic)
+        self.assertEqual(topic["tasks_count"], 20)
+        self.assertIn("Скорочення дробів", topic["name"])
+        self.assertFalse(topic["is_archived"])
+
+        # 2. Verify Student session & answers for all 20 tasks
+        device_id = f"test-dev-{uuid.uuid4()}"
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 6 класу (Скорочення дробів)",
+            "device_id": device_id,
+            "grade_level": 6,
+            "class_letter": "Б"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        tasks_resp = self.client.get(f"/api/tasks/topic/math-6-fraction-reduction?user_id={user_id}")
+        self.assertEqual(tasks_resp.status_code, 200)
+        tasks = tasks_resp.json()["tasks"]
+        self.assertEqual(len(tasks), 20)
+
+        # 1-10: Reduce fraction by any number (a/b)
+        # 11-20: Reduce fraction by largest number (GCD)
+        answers = [
+            "2/3",  # 1. 4/6 -> 2/3
+            "3/4",  # 2. 6/8 -> 3/4
+            "2/3",  # 3. 10/15 -> 2/3
+            "6/8",  # 4. 12/16 -> 6/8 or 3/4 (reduced by 2)
+            "2/3",  # 5. 14/21 -> 2/3
+            "3/4",  # 6. 15/20 -> 3/4
+            "4/6",  # 7. 12/18 -> 4/6 or 6/9 or 2/3 (reduced by 3)
+            "9/12", # 8. 18/24 -> 9/12 or 6/8 or 3/4 (reduced by 2)
+            "10/15",# 9. 20/30 -> 10/15 or 4/6 or 2/3 (reduced by 2)
+            "12/18",# 10. 24/36 -> 12/18 or 8/12 or 6/9 or 4/6 or 2/3
+            # 11-20: Greatest reduction
+            "2/3",  # 11. 24/36 (GCD=12) -> 2/3
+            "2/3",  # 12. 28/42 (GCD=14) -> 2/3
+            "3/4",  # 13. 36/48 (GCD=12) -> 3/4
+            "3/4",  # 14. 45/60 (GCD=15) -> 3/4
+            "2/3",  # 15. 48/72 (GCD=24) -> 2/3
+            "3/5",  # 16. 54/90 (GCD=18) -> 3/5
+            "3/5",  # 17. 42/70 (GCD=14) -> 3/5
+            "5/7",  # 18. 60/84 (GCD=12) -> 5/7
+            "2/3",  # 19. 72/108 (GCD=36) -> 2/3
+            "2/3"   # 20. 80/120 (GCD=40) -> 2/3
+        ]
+
+        # Test reporting an incorrect factor attempt for task 11 (factorization error)
+        task11 = tasks[10]
+        err_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task11["id"],
+            "submitted_answer": "Невірний множник: 5 для числа 24 (не ділиться націло)",
+            "room_code": "math-6-fraction-reduction"
+        })
+        self.assertEqual(err_resp.status_code, 200)
+        self.assertFalse(err_resp.json()["is_correct"])
+
+        # Now submit all correct answers
+        for idx, task in enumerate(tasks):
+            sub_resp = self.client.post("/api/tasks/submit", json={
+                "user_id": user_id,
+                "task_id": task["id"],
+                "submitted_answer": answers[idx],
+                "room_code": "math-6-fraction-reduction"
+            })
+            self.assertEqual(sub_resp.status_code, 200)
+            self.assertTrue(sub_resp.json()["is_correct"], f"Task {idx+1} failed with {answers[idx]}: {sub_resp.json()}")
+
+        # 3. Verify teacher dashboard
+        dash_resp = self.client.get("/api/teacher/rooms/math-6-fraction-reduction/dashboard")
+        self.assertEqual(dash_resp.status_code, 200)
+        dash_data = dash_resp.json()
+        student_entry = next((s for s in dash_data["students"] if s["user_id"] == user_id), None)
+        self.assertIsNotNone(student_entry)
+        self.assertEqual(student_entry["solved_count"], 20)
+
+    def test_28_grade_filtering_and_archive_logic(self):
+        # 1. Verify Hierarchy API returns is_archived correctly
+        hierarchy = self.client.get("/api/hierarchy")
+        self.assertEqual(hierarchy.status_code, 200)
+        grades = hierarchy.json()["grades"]
+
+        grade6 = next((g for g in grades if g["slug"] == "grade-6"), None)
+        self.assertIsNotNone(grade6)
+        math_subj = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
+        self.assertIsNotNone(math_subj)
+
+        # In Grade 6, topics with 'fraction' or 'дроб' must NOT be archived; others must be archived
+        for t in math_subj["topics"]:
+            is_fraction_topic = "fraction" in t["slug"] or "дроб" in t["name"].lower()
+            if is_fraction_topic:
+                self.assertFalse(t["is_archived"], f"Topic {t['slug']} should NOT be archived")
+            else:
+                self.assertTrue(t["is_archived"], f"Topic {t['slug']} should BE archived")
+
+        # In other grades (7, 8, 9), no topic should be archived
+        for g in grades:
+            if g["slug"] != "grade-6":
+                for s in g["subjects"]:
+                    for t in s["topics"]:
+                        self.assertFalse(t["is_archived"], f"Topic {t['slug']} in {g['slug']} should NOT be archived")
+
+        # 2. Verify select_hierarchy.html template has the grade filtering and archive UI
+        hierarchy_html = Path("app/templates/select_hierarchy.html").read_text(encoding="utf-8")
+        self.assertIn("grade-filter-bar", hierarchy_html)
+        self.assertIn("renderGradeFilterTabs", hierarchy_html)
+        self.assertIn("toggleArchiveSection", hierarchy_html)
+        self.assertIn("Архівна тема", hierarchy_html)
+        self.assertIn("Показати архівні завдання", hierarchy_html)
 
 if __name__ == "__main__":
     unittest.main()

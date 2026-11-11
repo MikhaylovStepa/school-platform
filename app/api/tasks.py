@@ -55,6 +55,13 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
     norm_sub = normalize_general_answer(submitted)
     options = [opt.strip() for opt in correct_spec.split("|")]
     
+    # 0. Check URL submission for practical work (e.g. ANY_URL, google_doc_url, or starts with http/docs.google)
+    for opt in options:
+        if opt in ("ANY_URL", "google_doc_url", "ANY_VALID_URL", "GOOGLE_DOC_URL"):
+            raw = submitted.strip()
+            if re.match(r'^(https?://|docs\.google\.com|drive\.google\.com)', raw, re.IGNORECASE) and len(raw) > 10:
+                return True
+    
     # 1. Exact normalized match
     for opt in options:
         norm_opt = normalize_general_answer(opt)
