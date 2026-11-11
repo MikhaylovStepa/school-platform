@@ -721,7 +721,7 @@ function configureTopicWorkspace() {
     const isArchiveOperationsLesson = currentRoomCode === "info-8-archive-operations" || currentRoomCode === "info-8-final-archives";
     const isDocumentLayoutLesson = currentRoomCode === "info-9-document-layout";
     const isStylesLesson = currentRoomCode === "info-9-styles-and-structure";
-    const isHardwareLesson = currentRoomCode === "info-8-pc-hardware";
+    const isHardwareLesson = currentRoomCode === "info-8-pc-hardware" || currentRoomCode === "info-8-pc-investigation";
     const isSlideDeckLesson = isTextFormatsLesson || isArchiveOperationsLesson || currentRoomCode === "info-8-compress" || isHardwareLesson;
     const hasLab = isTextFormatsLesson || isArchiveOperationsLesson || isDocumentLayoutLesson || isStylesLesson;
 

@@ -1712,5 +1712,86 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertIsNotNone(student_entry)
         self.assertEqual(student_entry["solved_count"], 30)
 
+    def test_25_informatics_8class_pc_investigation_cabinet(self):
+        # 1. Verify Hierarchy API has Grade 8 -> Informatics -> PC Investigation topic
+        hierarchy = self.client.get("/api/hierarchy")
+        self.assertEqual(hierarchy.status_code, 200)
+        grade8 = next((g for g in hierarchy.json()["grades"] if g["slug"] == "grade-8"), None)
+        self.assertIsNotNone(grade8)
+
+        informatics = next((s for s in grade8["subjects"] if s["slug"] == "informatics"), None)
+        self.assertIsNotNone(informatics)
+        topic = next((t for t in informatics["topics"] if t["room_code"] == "info-8-pc-investigation"), None)
+        self.assertIsNotNone(topic)
+        self.assertEqual(topic["tasks_count"], 20)
+        self.assertIn("Дослідження характеристик власного ПК", topic["name"])
+
+        # 2. Verify HTML Room page
+        room_page = self.client.get("/room/info-8-pc-investigation")
+        self.assertEqual(room_page.status_code, 200)
+        html = room_page.text
+        self.assertIn("slide-deck-viewer", html)
+
+        # 3. Verify JS handles topic room
+        student_js = Path("app/static/js/student.js").read_text(encoding="utf-8")
+        self.assertIn("info-8-pc-investigation", student_js)
+
+        # 4. Verify Student can fetch and answer all 20 tasks
+        device_id = f"test-dev-{uuid.uuid4()}"
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 8 класу (Дослідження ПК)",
+            "device_id": device_id,
+            "grade_level": 8,
+            "class_letter": "Б"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        tasks_resp = self.client.get(f"/api/tasks/topic/info-8-pc-investigation?user_id={user_id}")
+        self.assertEqual(tasks_resp.status_code, 200)
+        tasks = tasks_resp.json()["tasks"]
+        self.assertEqual(len(tasks), 20)
+
+        expected_answers = [
+            "B",             # 1. Комбінація клавіш Task Manager (Ctrl+Shift+Esc)
+            "B",             # 2. Маркування моделі CPU 12400F (12 покоління)
+            "B",             # 3. Кількість потоків на ядро (12 / 6 = 2)
+            "A",             # 4. Найшвидший рівень кешу (L1)
+            "A, B, C",       # 5. Висновки про RAM (16 ГБ, 3200 МГц, 2 з 4 слотів)
+            "B",             # 6. Відсоток заповненості RAM (4.8 / 16.0 = 30%)
+            "B",             # 7. Особливість NVMe SSD
+            "B",             # 8. Зайнятий простір на диску (480 - 120 = 360 ГБ)
+            "A",             # 9. Команда msinfo32
+            "B",             # 10. Команда dxdiag
+            "A, B, C, D",    # 11. Параметри утиліти CPU-Z
+            "B",             # 12. Параметри CrystalDiskInfo (S.M.A.R.T., здоров'я, температура)
+            "B",             # 13. Диспетчер пристроїв: 8 рядків процесора (8 потоків)
+            "A",             # 14. Апгрейд RAM до 16 ГБ у Dual-channel
+            "B",             # 15. Нормальний діапазон температур CPU (35-55 °C)
+            "B",             # 16. Різниця Flash UEFI/BIOS (ROM) та SSD
+            "B",             # 17. Час копіювання файлу (4800 / 80 = 60 секунд)
+            "A",             # 18. Порівняння ПК з SSD проти HDD
+            "A",             # 19. Команди термінала systeminfo / lscpu
+            "A"              # 20. Підсумковий технічний паспорт ПК
+        ]
+
+        for idx, task in enumerate(tasks):
+            sub_resp = self.client.post("/api/tasks/submit", json={
+                "user_id": user_id,
+                "task_id": task["id"],
+                "submitted_answer": expected_answers[idx],
+                "room_code": "info-8-pc-investigation"
+            })
+            self.assertEqual(sub_resp.status_code, 200)
+            self.assertTrue(sub_resp.json()["is_correct"], f"Task {idx+1} failed with {expected_answers[idx]}: {sub_resp.json()}")
+
+        # 5. Verify teacher dashboard reflects completed tasks
+        dash_resp = self.client.get("/api/teacher/rooms/info-8-pc-investigation/dashboard")
+        self.assertEqual(dash_resp.status_code, 200)
+        dash_data = dash_resp.json()
+        student_entry = next((s for s in dash_data["students"] if s["user_id"] == user_id), None)
+        self.assertIsNotNone(student_entry)
+        self.assertEqual(student_entry["solved_count"], 20)
+
 if __name__ == "__main__":
     unittest.main()
