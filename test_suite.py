@@ -1890,7 +1890,7 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertEqual(len(tasks), 20)
 
         # 1-10: Reduce fraction by any number (a/b)
-        # 11-20: Reduce fraction by largest number (GCD)
+        # 11-20: Reduce fraction by largest number (GCD + Fraction format)
         answers = [
             "2/3",  # 1. 4/6 -> 2/3
             "3/4",  # 2. 6/8 -> 3/4
@@ -1902,17 +1902,17 @@ class TestSchoolPlatform(unittest.TestCase):
             "9/12", # 8. 18/24 -> 9/12 or 6/8 or 3/4 (reduced by 2)
             "10/15",# 9. 20/30 -> 10/15 or 4/6 or 2/3 (reduced by 2)
             "12/18",# 10. 24/36 -> 12/18 or 8/12 or 6/9 or 4/6 or 2/3
-            # 11-20: Greatest reduction
-            "2/3",  # 11. 24/36 (GCD=12) -> 2/3
-            "2/3",  # 12. 28/42 (GCD=14) -> 2/3
-            "3/4",  # 13. 36/48 (GCD=12) -> 3/4
-            "3/4",  # 14. 45/60 (GCD=15) -> 3/4
-            "2/3",  # 15. 48/72 (GCD=24) -> 2/3
-            "3/5",  # 16. 54/90 (GCD=18) -> 3/5
-            "3/5",  # 17. 42/70 (GCD=14) -> 3/5
-            "5/7",  # 18. 60/84 (GCD=12) -> 5/7
-            "2/3",  # 19. 72/108 (GCD=36) -> 2/3
-            "2/3"   # 20. 80/120 (GCD=40) -> 2/3
+            # 11-20: Greatest reduction with GCD finding
+            "12; 2/3",         # 11. 24/36 (GCD=12) -> 12; 2/3
+            "2, 7; 2/3",       # 12. 28/42 (GCD=14, factors: 2, 7) -> 2, 7; 2/3
+            "2*2*3; 3/4",      # 13. 36/48 (GCD=12, factors: 2, 2, 3) -> 2*2*3; 3/4
+            "15; 3/4",         # 14. 45/60 (GCD=15) -> 15; 3/4
+            "2, 2, 2, 3; 2/3", # 15. 48/72 (GCD=24) -> 2, 2, 2, 3; 2/3
+            "18; 3/5",         # 16. 54/90 (GCD=18) -> 18; 3/5
+            "14; 3/5",         # 17. 42/70 (GCD=14) -> 14; 3/5
+            "12; 5/7",         # 18. 60/84 (GCD=12) -> 12; 5/7
+            "2, 2, 3, 3; 2/3", # 19. 72/108 (GCD=36) -> 2, 2, 3, 3; 2/3
+            "40; 2/3"          # 20. 80/120 (GCD=40) -> 40; 2/3
         ]
 
         # Test reporting an incorrect factor attempt for task 11 (factorization error)
@@ -1925,6 +1925,16 @@ class TestSchoolPlatform(unittest.TestCase):
         })
         self.assertEqual(err_resp.status_code, 200)
         self.assertFalse(err_resp.json()["is_correct"])
+
+        # Test single fraction answer also matches
+        sub_single_frac = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task11["id"],
+            "submitted_answer": "2/3",
+            "room_code": "math-6-fraction-reduction"
+        })
+        self.assertEqual(sub_single_frac.status_code, 200)
+        self.assertTrue(sub_single_frac.json()["is_correct"])
 
         # Now submit all correct answers
         for idx, task in enumerate(tasks):

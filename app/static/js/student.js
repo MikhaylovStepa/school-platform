@@ -1187,6 +1187,81 @@ function formatMathFractions(str) {
 }
 
 let activeMixedField = "whole";
+let activeReductionField = "gcd";
+
+function setActiveReductionField(field) {
+    activeReductionField = field;
+    const gcdInput = document.getElementById("reduction-gcd-input");
+    const fracInput = document.getElementById("reduction-frac-input");
+    if (!gcdInput || !fracInput) return;
+
+    if (field === "gcd") {
+        gcdInput.className = "w-full text-center text-lg sm:text-2xl font-black py-2.5 px-4 rounded-xl border-2 border-indigo-500 bg-indigo-50/40 ring-4 ring-indigo-500/20 outline-none transition tracking-wide";
+        fracInput.className = "w-full text-center text-xl sm:text-3xl font-black py-2.5 px-4 rounded-xl border-2 border-emerald-300 bg-white outline-none transition tracking-wide";
+    } else {
+        fracInput.className = "w-full text-center text-xl sm:text-3xl font-black py-2.5 px-4 rounded-xl border-2 border-emerald-500 bg-emerald-50/40 ring-4 ring-emerald-500/20 outline-none transition tracking-wide";
+        gcdInput.className = "w-full text-center text-lg sm:text-2xl font-black py-2.5 px-4 rounded-xl border-2 border-indigo-300 bg-white outline-none transition tracking-wide";
+    }
+}
+
+function updateGcdReductionInputs() {
+    const gcdInput = document.getElementById("reduction-gcd-input");
+    const fracInput = document.getElementById("reduction-frac-input");
+    const answerInput = document.getElementById("answer-input");
+    const previewEl = document.getElementById("reduction-preview-summary");
+    const gcdPreviewEl = document.getElementById("reduction-gcd-product-preview");
+    if (!gcdInput || !fracInput || !answerInput) return;
+
+    const gVal = gcdInput.value.trim();
+    const fVal = fracInput.value.trim();
+
+    // Compute live product preview for GCD factors
+    if (gVal) {
+        const nums = gVal.split(/[\s,·*xX×]+/).map(s => parseInt(s, 10)).filter(n => !isNaN(n) && n > 0);
+        if (nums.length >= 1) {
+            let product = 1;
+            nums.forEach(n => { product *= n; });
+            const expression = nums.join(" · ");
+            if (gcdPreviewEl) {
+                gcdPreviewEl.innerHTML = `<span class="opacity-80">Результат множення:</span> <strong class="font-mono text-indigo-950 font-black ml-1">${expression} = ${product}</strong>`;
+                gcdPreviewEl.classList.remove("hidden");
+            }
+        } else {
+            if (gcdPreviewEl) {
+                gcdPreviewEl.classList.add("hidden");
+                gcdPreviewEl.innerHTML = "";
+            }
+        }
+    } else {
+        if (gcdPreviewEl) {
+            gcdPreviewEl.classList.add("hidden");
+            gcdPreviewEl.innerHTML = "";
+        }
+    }
+
+    let combined = "";
+    if (gVal && fVal) {
+        combined = `${gVal}; ${fVal}`;
+    } else if (fVal) {
+        combined = fVal;
+    } else if (gVal) {
+        combined = gVal;
+    }
+
+    answerInput.value = combined;
+    const task = tasksList[currentTaskIndex];
+    if (task) {
+        task.last_answer = combined;
+    }
+
+    if (previewEl) {
+        if (!gVal && !fVal) {
+            previewEl.innerHTML = `Ваша відповідь: <span class="text-slate-400 font-normal">заповніть поля вище</span>`;
+        } else {
+            previewEl.innerHTML = `Ваша відповідь: НСД = <strong class="text-indigo-900">${gVal || '...'}</strong>, скорочений дріб = <strong class="text-emerald-900">${fVal ? formatMathFractions(fVal) : '...'}</strong>`;
+        }
+    }
+}
 
 function selectMixedField(field) {
     activeMixedField = field;
@@ -1242,7 +1317,33 @@ function fractionKeypadPress(val) {
     if (task && task.is_solved) return;
 
     const isMixedFraction = (task && (task.task_type === "mixed_fraction"));
-    if (isMixedFraction) {
+    const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
+
+    if (isFractionReductionGCD) {
+        const targetInput = activeReductionField === "gcd" 
+            ? document.getElementById("reduction-gcd-input") 
+            : document.getElementById("reduction-frac-input");
+        if (!targetInput) return;
+
+        if (activeReductionField === "gcd") {
+            if (val === "/") {
+                setActiveReductionField("fraction");
+                return;
+            }
+            if (val === ",") {
+                if (targetInput.value.length > 0 && !targetInput.value.endsWith(", ") && !targetInput.value.endsWith(",")) {
+                    targetInput.value += ", ";
+                }
+            } else {
+                targetInput.value += val;
+            }
+        } else {
+            if (val === "/" && targetInput.value.includes("/")) return;
+            if (val === ",") return;
+            targetInput.value += val;
+        }
+        updateGcdReductionInputs();
+    } else if (isMixedFraction) {
         const targetInput = activeMixedField === "whole" 
             ? document.getElementById("mixed-whole-input") 
             : document.getElementById("mixed-fraction-input");
@@ -1276,7 +1377,16 @@ function fractionKeypadBackspace() {
     if (task && task.is_solved) return;
 
     const isMixedFraction = (task && (task.task_type === "mixed_fraction"));
-    if (isMixedFraction) {
+    const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
+
+    if (isFractionReductionGCD) {
+        const targetInput = activeReductionField === "gcd" 
+            ? document.getElementById("reduction-gcd-input") 
+            : document.getElementById("reduction-frac-input");
+        if (!targetInput) return;
+        targetInput.value = targetInput.value.slice(0, -1);
+        updateGcdReductionInputs();
+    } else if (isMixedFraction) {
         const targetInput = activeMixedField === "whole" 
             ? document.getElementById("mixed-whole-input") 
             : document.getElementById("mixed-fraction-input");
@@ -1296,7 +1406,16 @@ function fractionKeypadClear() {
     if (task && task.is_solved) return;
 
     const isMixedFraction = (task && (task.task_type === "mixed_fraction"));
-    if (isMixedFraction) {
+    const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
+
+    if (isFractionReductionGCD) {
+        const gcdInput = document.getElementById("reduction-gcd-input");
+        const fracInput = document.getElementById("reduction-frac-input");
+        if (gcdInput) gcdInput.value = "";
+        if (fracInput) fracInput.value = "";
+        setActiveReductionField("gcd");
+        updateGcdReductionInputs();
+    } else if (isMixedFraction) {
         const wholeInput = document.getElementById("mixed-whole-input");
         const fracInput = document.getElementById("mixed-fraction-input");
         if (wholeInput) wholeInput.value = "";
@@ -1345,6 +1464,8 @@ function renderActiveTask() {
     if (coordinatePlaneContainer) coordinatePlaneContainer.classList.add("hidden");
     if (choiceContainer) choiceContainer.classList.add("hidden");
     if (mixedFractionContainer) mixedFractionContainer.classList.add("hidden");
+    const gcdFractionReductionContainer = document.getElementById("gcd-fraction-reduction-container");
+    if (gcdFractionReductionContainer) gcdFractionReductionContainer.classList.add("hidden");
     if (fractionKeypad) fractionKeypad.classList.add("hidden");
     if (inputGroupContainer) inputGroupContainer.classList.remove("hidden");
     if (mathKeypad) mathKeypad.classList.add("hidden");
@@ -1383,7 +1504,7 @@ function renderActiveTask() {
     const isNumberLineMidpoint = (task.task_type === "number_line_midpoint");
     const isCoordinatePlaneRect = (task.task_type === "coordinate_plane_rect");
     const isMixedFraction = (task.task_type === "mixed_fraction");
-    const isFractionInput = (task.task_type === "fraction_input") || (currentRoomCode === "math-6-fractions-sr1" && task.task_order >= 1 && task.task_order <= 5) || (currentRoomCode === "math-6-fraction-reduction" && task.task_order <= 10) || isFractionReductionGCD;
+    const isFractionInput = ((task.task_type === "fraction_input") || (currentRoomCode === "math-6-fractions-sr1" && task.task_order >= 1 && task.task_order <= 5) || (currentRoomCode === "math-6-fraction-reduction" && task.task_order <= 10)) && !isFractionReductionGCD;
     const isDecimalInput = (task.task_type === "decimal_input") || (currentRoomCode === "math-6-fractions-sr3" && task.task_order >= 1 && task.task_order <= 10);
 
     if (isChoice || isMultiChoice) {
@@ -1523,30 +1644,59 @@ function renderActiveTask() {
         if (fractionKeypad) fractionKeypad.classList.add("hidden");
         if (mathKeypad) mathKeypad.classList.add("hidden");
         submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane mr-2"></i><span>Надіслати Google Документ</span>`;
+    } else if (isFractionReductionGCD) {
+        if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
+        if (gcdFractionReductionContainer) gcdFractionReductionContainer.classList.remove("hidden");
+        if (primeFactorContainer) primeFactorContainer.classList.remove("hidden");
+        if (signToggleBtn) signToggleBtn.classList.add("hidden");
+        if (fractionKeypad) fractionKeypad.classList.remove("hidden");
+        if (fractionKeypadCommaBtn) fractionKeypadCommaBtn.classList.remove("hidden");
+        if (fractionKeypadSlashBtn) fractionKeypadSlashBtn.classList.remove("hidden");
+        if (mathKeypad) mathKeypad.classList.add("hidden");
+
+        const factorInstruction = document.getElementById("factorization-instruction");
+        if (factorInstruction) {
+            factorInstruction.textContent = "Розкладіть чисельник та знаменник на прості множники (послідовно 2, 3, 5...):";
+        }
+
+        const gcdInput = document.getElementById("reduction-gcd-input");
+        const fracInput = document.getElementById("reduction-frac-input");
+        const rawAns = (task.last_answer || input.value || "").trim();
+        let initGcd = "";
+        let initFrac = "";
+        if (rawAns) {
+            if (rawAns.includes(";")) {
+                const parts = rawAns.split(";");
+                initGcd = parts[0].trim();
+                initFrac = parts[1].trim();
+            } else if (rawAns.includes("/")) {
+                initFrac = rawAns;
+            } else {
+                initGcd = rawAns;
+            }
+        }
+        if (gcdInput) gcdInput.value = initGcd;
+        if (fracInput) fracInput.value = initFrac;
+        setActiveReductionField(initGcd ? "fraction" : "gcd");
+        updateGcdReductionInputs();
+        setupPrimeFactorizationState(task);
     } else if (isPrimeFactor) {
         if (inputGroupContainer) inputGroupContainer.classList.remove("hidden");
         if (primeFactorContainer) primeFactorContainer.classList.remove("hidden");
         if (signToggleBtn) signToggleBtn.classList.add("hidden");
-        if (isFractionReductionGCD) {
-            if (fractionKeypad) fractionKeypad.classList.remove("hidden");
-            if (fractionKeypadCommaBtn) fractionKeypadCommaBtn.classList.add("hidden");
-            if (fractionKeypadSlashBtn) fractionKeypadSlashBtn.classList.remove("hidden");
-            if (mathKeypad) mathKeypad.classList.add("hidden");
-            input.placeholder = "напр. 2/3";
-            input.readOnly = true;
-            input.setAttribute("inputmode", "none");
-            const inputLabel = document.getElementById("answer-input-label");
-            if (inputLabel) inputLabel.textContent = "Введіть скорочений нескоротний дріб (a/b):";
+        if (mathKeypad) mathKeypad.classList.remove("hidden");
+        if (signToggleBtn) signToggleBtn.classList.remove("hidden");
+        
+        const factorInstruction = document.getElementById("factorization-instruction");
+        if (factorInstruction) {
+            factorInstruction.textContent = "Вводьте прості дільники послідовно від меншого до більшого (2, 3, 5, 7...):";
+        }
+        if (task.question.includes("НСД") || task.question.includes("найбільший спільний дільник")) {
+            input.placeholder = "НСД або спільні множники (напр. 24 або 2, 2, 2, 3)";
+        } else if (task.question.includes("НСК") || task.question.includes("найменше спільне кратне")) {
+            input.placeholder = "НСК або множники (напр. 84 або 2, 2, 3, 7)";
         } else {
-            if (mathKeypad) mathKeypad.classList.remove("hidden");
-            if (signToggleBtn) signToggleBtn.classList.remove("hidden");
-            if (task.question.includes("НСД") || task.question.includes("найбільший спільний дільник")) {
-                input.placeholder = "НСД або спільні множники (напр. 24 або 2, 2, 2, 3)";
-            } else if (task.question.includes("НСК") || task.question.includes("найменше спільне кратне")) {
-                input.placeholder = "НСК або множники (напр. 84 або 2, 2, 3, 7)";
-            } else {
-                input.placeholder = "Прості множники (напр. 2, 2, 2, 3, 3, 7)";
-            }
+            input.placeholder = "Прості множники (напр. 2, 2, 2, 3, 3, 7)";
         }
         setupPrimeFactorizationState(task);
     } else {
@@ -1648,8 +1798,26 @@ function appendSign(sign) {
 function setupPrimeFactorizationState(task) {
     let numbers = [];
 
-    // 1. Check known specific task orders in math-6-gcd-lcm
-    if (currentRoomCode === "math-6-gcd-lcm" || (task.question && (task.question.includes("НСД") || task.question.includes("НСК")))) {
+    // 1. Check options for numerator & denominator or numbers array
+    if (task.options) {
+        try {
+            const opts = typeof task.options === "string" ? JSON.parse(task.options) : task.options;
+            if (opts && typeof opts === "object") {
+                if (opts.numerator && opts.denominator) {
+                    numbers = [parseInt(opts.numerator, 10), parseInt(opts.denominator, 10)].filter(n => !isNaN(n) && n > 1);
+                } else if (Array.isArray(opts.numbers) && opts.numbers.length > 0) {
+                    numbers = opts.numbers.map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n > 1);
+                } else if (opts.start_number || opts.number) {
+                    numbers = [parseInt(opts.start_number || opts.number, 10)];
+                }
+            } else if (typeof opts === "number") {
+                numbers = [opts];
+            }
+        } catch (e) {}
+    }
+
+    // 2. Check known specific task orders in math-6-gcd-lcm
+    if (numbers.length === 0 && (currentRoomCode === "math-6-gcd-lcm" || (task.question && (task.question.includes("НСД") || task.question.includes("НСК"))))) {
         if (task.task_order === 11 || (task.question.includes("72") && task.question.includes("96"))) {
             numbers = [72, 96];
         } else if (task.task_order === 12 || (task.question.includes("36") && task.question.includes("54") && task.question.includes("72"))) {
@@ -1661,23 +1829,15 @@ function setupPrimeFactorizationState(task) {
         }
     }
 
-    // 2. Parse from task.options if not already determined
-    if (numbers.length === 0 && task.options) {
-        try {
-            const opts = typeof task.options === "string" ? JSON.parse(task.options) : task.options;
-            if (opts && typeof opts === "object") {
-                if (Array.isArray(opts.numbers) && opts.numbers.length > 0) {
-                    numbers = opts.numbers.map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n > 1);
-                } else if (opts.start_number || opts.number) {
-                    numbers = [parseInt(opts.start_number || opts.number, 10)];
-                }
-            } else if (typeof opts === "number") {
-                numbers = [opts];
-            }
-        } catch (e) {}
+    // 3. Fallback check LaTeX fraction in question text: \frac{a}{b}
+    if (numbers.length === 0 && task.question) {
+        const fracMatch = task.question.match(/\\frac\{(\d+)\}\{(\d+)\}/);
+        if (fracMatch) {
+            numbers = [parseInt(fracMatch[1], 10), parseInt(fracMatch[2], 10)].filter(n => !isNaN(n) && n > 1);
+        }
     }
 
-    // 3. Fallback extraction from question text (extract all unique numbers in first line)
+    // 4. Fallback extraction from question text (extract all unique numbers in first line)
     if (!numbers || numbers.length === 0) {
         const firstLine = (task.question || "").split("\n")[0];
         const matches = firstLine.match(/\b(\d+)\b/g);
@@ -1761,6 +1921,8 @@ function renderPrimeFactorLadder() {
     const numbers = currentFactorizationState.numbers || [504];
     const activeIdx = currentFactorizationState.activeNumberIndex || 0;
     const factorMap = currentFactorizationState.factorMap || {};
+    const task = tasksList[currentTaskIndex];
+    const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
 
     // Render tabs if multiple numbers
     if (tabsContainer) {
@@ -1782,7 +1944,12 @@ function renderPrimeFactorLadder() {
                         ? 'bg-brand-600 text-white shadow-md ring-2 ring-brand-400 ring-offset-1' 
                         : (isDone ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-200 text-slate-700 hover:bg-slate-300')
                 }`;
-                tabBtn.innerHTML = `<span>Число ${num}</span> ${isDone ? '<i class="fa-solid fa-check text-xs"></i>' : ''}`;
+                
+                let labelText = `Число ${num}`;
+                if (isFractionReductionGCD && numbers.length === 2) {
+                    labelText = (idx === 0) ? `Чисельник (${num})` : `Знаменник (${num})`;
+                }
+                tabBtn.innerHTML = `<span>${labelText}</span> ${isDone ? '<i class="fa-solid fa-check text-xs"></i>' : ''}`;
                 tabsContainer.appendChild(tabBtn);
             });
         } else {
@@ -1813,9 +1980,22 @@ function renderPrimeFactorLadder() {
 
         let headerHtml = "";
         if (numbers.length > 1) {
+            let roleLabel = "";
+            if (isFractionReductionGCD && numbers.length === 2) {
+                const roleName = (idx === 0) ? "Чисельник" : "Знаменник";
+                const roleBadgeColor = (idx === 0) ? "text-indigo-700 bg-indigo-50 border-indigo-200" : "text-emerald-700 bg-emerald-50 border-emerald-200";
+                roleLabel = `
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-xs px-2 py-0.5 rounded-md font-bold uppercase tracking-wider border ${roleBadgeColor}">${roleName}</span>
+                        <strong class="text-slate-900 text-base sm:text-lg">${num}</strong>
+                    </div>
+                `;
+            } else {
+                roleLabel = `<span>Число <strong class="text-slate-800">${num}</strong></span>`;
+            }
             headerHtml = `
                 <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 text-xs font-sans font-bold text-slate-500">
-                    <span>Число <strong class="text-slate-800">${num}</strong></span>
+                    ${roleLabel}
                     ${isActive ? '<span class="text-brand-600 bg-brand-50 px-2 py-0.5 rounded-lg border border-brand-200">Активне</span>' : '<span class="text-slate-400">Обрати</span>'}
                 </div>
             `;
@@ -1857,64 +2037,33 @@ function renderPrimeFactorLadder() {
 
     // Summary of factorized numbers
     if (summaryEl) {
-        const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
+        const completed = numbers.filter(n => {
+            const factors = factorMap[n] || [];
+            let cur = n;
+            factors.forEach(f => { cur = Math.floor(cur / f); });
+            return cur === 1;
+        });
 
-        if (isFractionReductionGCD && numbers.length === 2) {
-            const numA = numbers[0];
-            const numB = numbers[1];
-            const facsA = [...(factorMap[numA] || [])];
-            const facsB = [...(factorMap[numB] || [])];
-            
-            // Find common prime factors
-            const commonFactors = [];
-            const copyB = [...facsB];
-            facsA.forEach(f => {
-                const idx = copyB.indexOf(f);
-                if (idx !== -1) {
-                    commonFactors.push(f);
-                    copyB.splice(idx, 1);
-                }
-            });
-
-            let gcdProduct = 1;
-            commonFactors.forEach(f => { gcdProduct *= f; });
-
+        if (completed.length > 0 && numbers.length > 1) {
             summaryEl.classList.remove("hidden");
-            summaryEl.innerHTML = `
-                <div class="space-y-2 p-1 text-center font-sans">
-                    <div class="flex flex-wrap items-center justify-center gap-2 text-xs text-indigo-900 font-bold font-mono">
-                        <span>${numA} = ${facsA.length > 0 ? facsA.join(" · ") : "..."}</span>
-                        <span>•</span>
-                        <span>${numB} = ${facsB.length > 0 ? facsB.join(" · ") : "..."}</span>
-                    </div>
-                    <div class="p-2.5 bg-white/90 rounded-xl border border-indigo-200">
-                        <div class="text-xs text-indigo-700 font-semibold mb-0.5">Спільні прості множники:</div>
-                        <div class="text-sm font-mono font-black text-indigo-950">${commonFactors.length > 0 ? commonFactors.join(", ") : "—"}</div>
-                        <div class="text-sm font-mono font-black text-indigo-700 mt-1">НСД(${numA}, ${numB}) = ${commonFactors.length > 0 ? commonFactors.join(" · ") + " = " + gcdProduct : "..."}</div>
-                    </div>
-                    <div class="text-xs text-indigo-950 font-bold">
-                        Скоротіть дріб на НСД (${gcdProduct > 1 ? gcdProduct : 'НСД'}) та запишіть нескоротний дріб <strong class="text-emerald-700 font-black font-mono text-sm">${gcdProduct > 1 ? Math.round(numA/gcdProduct) + "/" + Math.round(numB/gcdProduct) : "a/b"}</strong> у поле відповіді:
-                    </div>
-                </div>
-            `;
-        } else {
-            const completed = numbers.filter(n => {
-                const factors = factorMap[n] || [];
-                let cur = n;
-                factors.forEach(f => { cur = Math.floor(cur / f); });
-                return cur === 1;
-            });
+            let summaryContent = completed.map(n => {
+                const facs = factorMap[n] || [];
+                let label = "";
+                if (isFractionReductionGCD && numbers.length === 2) {
+                    const role = (numbers.indexOf(n) === 0) ? "Чисельник" : "Знаменник";
+                    label = `<span class="text-xs font-sans font-bold text-slate-500 mr-1.5">${role} (${n}):</span>`;
+                }
+                return `<div>${label}<strong class="font-mono">${n}</strong> = ${facs.join(" · ")}</div>`;
+            }).join("");
 
-            if (completed.length > 0 && numbers.length > 1) {
-                summaryEl.classList.remove("hidden");
-                summaryEl.innerHTML = completed.map(n => {
-                    const facs = factorMap[n] || [];
-                    return `<div>${n} = ${facs.join(" · ")}</div>`;
-                }).join("");
-            } else {
-                summaryEl.classList.add("hidden");
-                summaryEl.innerHTML = "";
+            if (isFractionReductionGCD && completed.length === numbers.length) {
+                summaryContent += `<div class="text-xs font-sans text-indigo-700 font-semibold pt-1">💡 Чисельник і знаменник успішно розкладено! Знайдіть спільні прості множники (НСД) та запишіть скорочений дріб нижче.</div>`;
             }
+
+            summaryEl.innerHTML = summaryContent;
+        } else {
+            summaryEl.classList.add("hidden");
+            summaryEl.innerHTML = "";
         }
     }
 
@@ -1923,7 +2072,6 @@ function renderPrimeFactorLadder() {
     if (input && numbers.length === 1) {
         const singleFactors = factorMap[numbers[0]] || [];
         input.value = singleFactors.join(", ");
-        const task = tasksList[currentTaskIndex];
         if (task && singleFactors.length > 0) task.last_answer = input.value;
     }
     updateFactorProductPreview();
@@ -1997,11 +2145,21 @@ async function addPrimeFactor(prime) {
             facs.forEach(f => { c = Math.floor(c / f); });
             return c > 1;
         });
+        const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
+
         if (nextUnfinishedIdx !== -1) {
             currentFactorizationState.activeNumberIndex = nextUnfinishedIdx;
-            showFeedback(true, `Число ${activeNum} успішно розкладено! Перейдіть до розкладання числа ${numbers[nextUnfinishedIdx]}.`, null);
+            if (isFractionReductionGCD && numbers.length === 2) {
+                const finishedRole = (activeIdx === 0) ? "Чисельник" : "Знаменник";
+                const nextRole = (nextUnfinishedIdx === 0) ? "чисельника" : "знаменника";
+                showFeedback(true, `${finishedRole} (${activeNum}) успішно розкладено! Тепер розкладіть ${nextRole} (${numbers[nextUnfinishedIdx]}).`, null);
+            } else {
+                showFeedback(true, `Число ${activeNum} успішно розкладено! Перейдіть до розкладання числа ${numbers[nextUnfinishedIdx]}.`, null);
+            }
         } else {
-            if (numbers.length > 1) {
+            if (isFractionReductionGCD && numbers.length === 2) {
+                showFeedback(true, `Чисельник і знаменник успішно розкладено! Знайдіть спільні прості множники (НСД) та скоротіть дріб.`, null);
+            } else if (numbers.length > 1) {
                 showFeedback(true, `Усі числа успішно розкладено на прості множники! Запишіть у поле відповіді шуканий результат.`, null);
             } else {
                 showFeedback(true, `Усі прості множники внесено! Натисніть кнопку 'Відповісти' для збереження результату.`, null);
@@ -2528,6 +2686,28 @@ async function handleAnswerSubmit(e) {
             return;
         }
         updateRectangleInputs();
+    }
+
+    const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
+    if (isFractionReductionGCD) {
+        const gcdInput = document.getElementById("reduction-gcd-input");
+        const fracInput = document.getElementById("reduction-frac-input");
+        const gcdVal = gcdInput ? gcdInput.value.trim() : "";
+        const fracVal = fracInput ? fracInput.value.trim() : "";
+
+        if (!gcdVal && !fracVal) {
+            showFeedback(false, "Будь ласка, введіть значення НСД та скорочений дріб!", "Знайдіть спільні множники або НСД та запишіть нескоротний дріб a/b");
+            return;
+        }
+        if (!gcdVal) {
+            showFeedback(false, "Будь ласка, введіть спільні прості множники або значення НСД!", "Введіть спільні множники через кому або число (наприклад 2, 2, 3 або 12)");
+            return;
+        }
+        if (!fracVal) {
+            showFeedback(false, "Будь ласка, введіть скорочений нескоротний дріб (a/b)!", "Поділіть чисельник і знаменник на НСД та запишіть відповідь у форматі a/b (наприклад 2/3)");
+            return;
+        }
+        updateGcdReductionInputs();
     }
 
     const input = document.getElementById("answer-input");

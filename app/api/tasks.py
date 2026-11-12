@@ -83,6 +83,45 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
                         return True
             except Exception:
                 pass
+
+    # 1c. Check combined GCD + Fraction equivalence (e.g. "12; 2/3" or "2, 2, 3; 2/3" vs "2*2*3; 2/3")
+    if ";" in norm_sub or any(";" in opt for opt in options):
+        def extract_signed_numbers(text: str):
+            return [float(x) for x in re.findall(r'[-+]?\d+(?:\.\d+)?', text)]
+
+        sub_parts = [p.strip() for p in norm_sub.split(";") if p.strip()]
+        if len(sub_parts) == 2:
+            sub_gcd_str, sub_frac_str = sub_parts[0], sub_parts[1]
+            sub_frac_val = parse_fraction_or_mixed(sub_frac_str)
+            sub_gcd_nums = extract_signed_numbers(sub_gcd_str)
+            
+            for opt in options:
+                opt_norm = normalize_general_answer(opt)
+                opt_parts = [p.strip() for p in opt_norm.split(";") if p.strip()]
+                if len(opt_parts) == 2:
+                    opt_gcd_str, opt_frac_str = opt_parts[0], opt_parts[1]
+                    opt_frac_val = parse_fraction_or_mixed(opt_frac_str)
+                    opt_gcd_nums = extract_signed_numbers(opt_gcd_str)
+                    
+                    frac_matches = False
+                    if sub_frac_val is not None and opt_frac_val is not None and abs(sub_frac_val - opt_frac_val) < 1e-7:
+                        frac_matches = True
+                    elif sub_frac_str == opt_frac_str:
+                        frac_matches = True
+                        
+                    gcd_matches = False
+                    if sub_gcd_nums and opt_gcd_nums:
+                        prod_sub = 1
+                        for x in sub_gcd_nums: prod_sub *= x
+                        prod_opt = 1
+                        for x in opt_gcd_nums: prod_opt *= x
+                        if prod_sub == prod_opt or sorted(sub_gcd_nums) == sorted(opt_gcd_nums):
+                            gcd_matches = True
+                    elif sub_gcd_str == opt_gcd_str:
+                        gcd_matches = True
+                        
+                    if frac_matches and gcd_matches:
+                        return True
             
     # 2. Check multi-choice list match (e.g. "A, C" vs "C, A" vs "AC")
     sub_letters = sorted(re.findall(r'[a-z]', norm_sub))

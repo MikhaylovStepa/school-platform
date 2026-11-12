@@ -1446,6 +1446,46 @@
                     </div>
                 </div>
 
+                <!-- GCD & Fraction Reduction Dual Input (GCD factors/value + Simplified Fraction) -->
+                <div id="gcd-fraction-reduction-container" class="hidden space-y-4">
+                    <!-- Field 1: GCD / Common Factors -->
+                    <div class="p-4 bg-indigo-50/60 rounded-2xl border-2 border-indigo-200">
+                        <label for="reduction-gcd-input" class="block text-xs font-bold uppercase tracking-wider text-indigo-900 mb-1.5 text-center">
+                            1. Введіть спільні множники або НСД:
+                        </label>
+                        <div class="relative flex items-center">
+                            <input type="text" id="reduction-gcd-input" autocomplete="off"
+                                   placeholder="напр. 2, 2, 3 або 12"
+                                   oninput="updateGcdReductionInputs()"
+                                   onfocus="setActiveReductionField('gcd')"
+                                   onclick="setActiveReductionField('gcd')"
+                                   class="w-full text-center text-lg sm:text-2xl font-black py-2.5 px-4 rounded-xl border-2 border-indigo-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 outline-none transition tracking-wide bg-white">
+                        </div>
+                        <div id="reduction-gcd-product-preview" class="hidden mt-2 text-center text-xs sm:text-sm font-semibold text-indigo-800 bg-white/90 py-1.5 px-3 rounded-xl border border-indigo-200 shadow-sm">
+                            <!-- Computed dynamically via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Field 2: Simplified Fraction a/b -->
+                    <div class="p-4 bg-emerald-50/60 rounded-2xl border-2 border-emerald-200">
+                        <label for="reduction-frac-input" class="block text-xs font-bold uppercase tracking-wider text-emerald-900 mb-1.5 text-center">
+                            2. Введіть скорочений нескоротний дріб (a/b):
+                        </label>
+                        <div class="relative flex items-center">
+                            <input type="text" id="reduction-frac-input" autocomplete="off"
+                                   placeholder="напр. 2/3"
+                                   oninput="updateGcdReductionInputs()"
+                                   onfocus="setActiveReductionField('fraction')"
+                                   onclick="setActiveReductionField('fraction')"
+                                   class="w-full text-center text-xl sm:text-3xl font-black py-2.5 px-4 rounded-xl border-2 border-emerald-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/20 outline-none transition tracking-wide bg-white">
+                        </div>
+                    </div>
+
+                    <div id="reduction-preview-summary" class="text-center text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 py-2 px-3 rounded-xl border border-slate-200">
+                        Ваша відповідь: <span class="text-slate-400 font-normal">заповніть поля вище</span>
+                    </div>
+                </div>
+
                 <!-- Fraction & Math Virtual Keypad (Always on-screen for fraction/decimal tasks, no mobile keyboard pop-up) -->
                 <div id="fraction-keypad-container" class="hidden grid grid-cols-4 gap-2 pt-2">
                     <button type="button" onclick="fractionKeypadPress('1')" class="keypad-btn">1</button>
