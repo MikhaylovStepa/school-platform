@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import engine, Base, SessionLocal
 from app.seed_data import seed_database
 from app.websocket_manager import manager
-from app.api import auth, hierarchy, tasks, teacher, presence
+from app.api import auth, hierarchy, tasks, teacher, presence, device_reports
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -53,6 +53,8 @@ app.include_router(hierarchy.router)
 app.include_router(tasks.router)
 app.include_router(teacher.router)
 app.include_router(presence.router)
+app.include_router(device_reports.router)
+app.include_router(device_reports.teacher_router)
 
 # HTML Views
 @app.get("/", response_class=HTMLResponse)

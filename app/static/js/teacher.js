@@ -8,6 +8,8 @@ let pollingInterval = null;
 let currentViewMode = "cards"; // 'cards' or 'table'
 let selectedClassFilter = "all";
 let currentModalStudentId = null;
+let deviceReportsData = [];
+const pendingPhoneVerificationIds = new Set();
 
 document.addEventListener("DOMContentLoaded", async () => {
     currentTeacher = getSavedUser();
@@ -57,6 +59,9 @@ async function refreshDashboardData() {
 
         dashboardData = await resp.json();
         renderDashboard();
+        if (currentRoomCode === "info-8-pc-investigation") {
+            await refreshDeviceReports();
+        }
     } catch (err) {
         console.error("Dashboard refresh error:", err);
     } finally {
@@ -64,8 +69,182 @@ async function refreshDashboardData() {
     }
 }
 
+async function refreshDeviceReports() {
+    if (currentRoomCode !== "info-8-pc-investigation") return;
+    try {
+        const response = await fetch(`/api/teacher/rooms/${currentRoomCode}/device-reports`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Не вдалося завантажити технічні паспорти.");
+        deviceReportsData = data.reports || [];
+        renderDeviceReports();
+    } catch (error) {
+        const status = document.getElementById("device-reports-status");
+        if (status) status.textContent = error.message || "Не вдалося завантажити технічні паспорти.";
+    }
+}
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+    })[character]);
+}
+
+function renderDeviceReports() {
+    const section = document.getElementById("device-reports-section");
+    const list = document.getElementById("device-reports-list");
+    const count = document.getElementById("device-reports-count");
+    const status = document.getElementById("device-reports-status");
+    if (!section || !list) return;
+
+    const isDeviceReportRoom = currentRoomCode === "info-8-pc-investigation";
+    section.classList.toggle("hidden", !isDeviceReportRoom);
+    if (!isDeviceReportRoom) return;
+
+    const searchValue = (document.getElementById("student-search-input")?.value || "").toLowerCase().trim();
+    const filteredReports = deviceReportsData.filter(report => {
+        const matchesSearch = !searchValue || (report.student_name || "").toLowerCase().includes(searchValue);
+        const matchesClass = selectedClassFilter === "all" || report.class_name === selectedClassFilter;
+        return matchesSearch && matchesClass;
+    });
+    if (count) count.textContent = `${deviceReportsData.length} звітів`;
+    if (status) status.textContent = deviceReportsData.length
+        ? (filteredReports.length ? `Показано: ${filteredReports.length}` : "За обраними фільтрами звітів не знайдено.")
+        : "Учні ще не зберегли технічні паспорти.";
+
+    if (!filteredReports.length) {
+        list.innerHTML = deviceReportsData.length
+            ? `<div class="xl:col-span-2 rounded-2xl bg-slate-50 p-5 text-center text-sm text-slate-500">За обраними фільтрами звітів не знайдено.</div>`
+            : "";
+        return;
+    }
+
+    list.innerHTML = filteredReports.map(report => {
+        const isPhone = report.device_type === "phone";
+        const deviceName = isPhone
+            ? `${report.phone_platform === "ios" ? "iOS" : "Android"}: ${escapeHtml(report.phone_model)}`
+            : "Комп'ютер або ноутбук";
+        const specs = [
+            ["Процесор", report.cpu_model],
+            ["Ядра", report.cpu_cores],
+            ["Частота", `${report.cpu_frequency_ghz} ГГц`],
+            ["Розрядність", `${report.cpu_bitness} біти`],
+            ["RAM", `${report.ram_model} · ${report.ram_capacity_gb} ГБ`],
+            ["Довготривала пам'ять", `${report.storage_type} · ${report.storage_capacity_gb} ГБ`],
+        ];
+        const specRows = specs.map(([label, value]) => `
+            <div class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
+                <dt class="text-[10px] uppercase tracking-wide font-bold text-slate-500">${escapeHtml(label)}</dt>
+                <dd class="mt-0.5 text-sm font-semibold text-slate-800 break-words">${escapeHtml(value)}</dd>
+            </div>
+        `).join("");
+        const verifyButton = isPhone ? `
+            <button onclick="verifyPhoneSpecs(${Number(report.id)})" ${pendingPhoneVerificationIds.has(report.id) ? "disabled" : ""}
+                    class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-wait text-white px-4 py-2 text-xs font-black transition">
+                <i class="fa-solid ${pendingPhoneVerificationIds.has(report.id) ? "fa-spinner fa-spin" : "fa-magnifying-glass-chart"}"></i>
+                ${pendingPhoneVerificationIds.has(report.id) ? "Перевіряємо…" : "Перевірити телефон в інтернеті"}
+            </button>
+        ` : "";
+        return `
+            <article class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm min-w-0">
+                <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="font-black text-slate-900 break-words">${escapeHtml(report.student_name)}</div>
+                        <div class="mt-0.5 text-xs text-slate-500">${escapeHtml(report.class_name)} · ${deviceName}</div>
+                    </div>
+                    ${verifyButton}
+                </div>
+                <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">${specRows}</dl>
+                ${renderVerificationHistory(report.verification_history || [])}
+            </article>
+        `;
+    }).join("");
+}
+
+function verificationStatusInfo(status) {
+    const statuses = {
+        completed: ["Порівняння готове", "bg-emerald-50 text-emerald-700 border-emerald-200"],
+        incomplete_sources: ["Неповні джерела", "bg-amber-50 text-amber-800 border-amber-200"],
+        ambiguous_model: ["Модель неоднозначна", "bg-amber-50 text-amber-800 border-amber-200"],
+        missing_api_key: ["Не налаштовано API-ключ", "bg-rose-50 text-rose-700 border-rose-200"],
+        timeout: ["Час очікування вичерпано", "bg-rose-50 text-rose-700 border-rose-200"],
+        invalid_response: ["Некоректна відповідь", "bg-rose-50 text-rose-700 border-rose-200"],
+        provider_error: ["Помилка сервісу", "bg-rose-50 text-rose-700 border-rose-200"],
+    };
+    return statuses[status] || ["Перевірка не виконана", "bg-rose-50 text-rose-700 border-rose-200"];
+}
+
+function renderVerificationHistory(history) {
+    if (!history.length) {
+        return `<div class="mt-4 rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-500">AI-перевірку ще не запускали.</div>`;
+    }
+
+    return `<div class="mt-5 space-y-3">
+        <h3 class="text-sm font-black text-slate-800">Історія веб-перевірок (${history.length})</h3>
+        ${history.map((verification, index) => {
+            const [statusLabel, statusClass] = verificationStatusInfo(verification.status);
+            const timestamp = verification.created_at ? new Date(verification.created_at).toLocaleString() : "Час невідомий";
+            const reference = verification.reference_specs || {};
+            const comparisons = (verification.comparison || []).map(field => {
+                const references = (field.reference_values || []).map(escapeHtml).join(" / ") || "Не знайдено";
+                const rowStatusClass = field.status === "збігається"
+                    ? "text-emerald-700 bg-emerald-50"
+                    : field.status === "розбіжність" ? "text-rose-700 bg-rose-50" : "text-amber-800 bg-amber-50";
+                return `<tr class="border-t border-slate-100 align-top">
+                    <td class="px-2 py-2 font-semibold text-slate-700">${escapeHtml(field.label)}</td>
+                    <td class="px-2 py-2 text-slate-800">${escapeHtml(field.submitted)}</td>
+                    <td class="px-2 py-2 text-slate-600">${references}</td>
+                    <td class="px-2 py-2"><span class="inline-flex rounded-full px-2 py-1 text-[10px] font-black ${rowStatusClass}">${escapeHtml(field.status)}</span>
+                        <div class="mt-1 text-[10px] leading-snug text-slate-500">${escapeHtml(field.explanation)}</div></td>
+                </tr>`;
+            }).join("");
+            const sources = (verification.sources || []).map(source => {
+                if (!/^https?:\/\//i.test(source.url || "")) return "";
+                return `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer" class="break-all text-indigo-700 underline hover:text-indigo-900">${escapeHtml(source.title || source.url)}</a></li>`;
+            }).join("");
+            const referenceDetails = reference.canonical_model ? `
+                <div class="mt-2 text-xs text-slate-600">
+                    <b>Знайдена модель:</b> ${escapeHtml(reference.canonical_model)}
+                    ${reference.notes ? `<span class="block mt-1">${escapeHtml(reference.notes)}</span>` : ""}
+                </div>` : "";
+            return `<div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="text-xs font-black text-slate-700">Запуск ${history.length - index} · ${escapeHtml(timestamp)}</div>
+                    <span class="rounded-full border px-2.5 py-1 text-[10px] font-black ${statusClass}">${statusLabel}</span>
+                </div>
+                ${verification.error_message ? `<p class="mt-2 text-xs font-semibold text-rose-700">${escapeHtml(verification.error_message)}</p>` : ""}
+                ${referenceDetails}
+                ${comparisons ? `<div class="mt-3 overflow-x-auto rounded-lg border border-slate-200 bg-white"><table class="w-full min-w-[560px] text-left text-[11px]"><thead class="bg-slate-100 text-slate-500 uppercase"><tr><th class="px-2 py-2">Параметр</th><th class="px-2 py-2">Указав учень</th><th class="px-2 py-2">Знайдені варіанти</th><th class="px-2 py-2">Статус і пояснення</th></tr></thead><tbody>${comparisons}</tbody></table></div>` : ""}
+                ${sources ? `<div class="mt-3 text-xs"><b class="text-slate-700">Джерела:</b><ul class="mt-1 list-disc pl-5 space-y-1">${sources}</ul></div>` : ""}
+            </div>`;
+        }).join("")}
+    </div>`;
+}
+
+async function verifyPhoneSpecs(reportId) {
+    pendingPhoneVerificationIds.add(reportId);
+    renderDeviceReports();
+    const status = document.getElementById("device-reports-status");
+    try {
+        const response = await fetch(`/api/teacher/device-reports/${reportId}/verify-phone`, { method: "POST" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Не вдалося запустити перевірку.");
+        await refreshDeviceReports();
+        if (data.verification?.error_message && status) status.textContent = data.verification.error_message;
+    } catch (error) {
+        if (status) status.textContent = error.message || "Помилка під час перевірки телефона.";
+    } finally {
+        pendingPhoneVerificationIds.delete(reportId);
+        renderDeviceReports();
+    }
+}
+
 function renderDashboard() {
     if (!dashboardData) return;
+    renderDeviceReports();
 
     // Header info
     document.getElementById("room-topic-title").textContent = dashboardData.room.topic_name;
@@ -564,5 +743,8 @@ function handleLiveEvent(msg) {
         if (currentModalStudentId === d.user_id) {
             openStudentModal(d.user_id);
         }
+    } else if (msg.event === "device_report_saved") {
+        showLiveToast(`Учень <strong>${escapeHtml(msg.data.student_name)}</strong> зберіг технічний паспорт пристрою.`);
+        refreshDashboardData();
     }
 }

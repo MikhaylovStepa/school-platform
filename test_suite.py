@@ -1,12 +1,16 @@
+import asyncio
 import unittest
 import uuid
 import json
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
+import httpx
 from fastapi.testclient import TestClient
 from app.main import app
 from app.database import engine, Base, SessionLocal
 from app.seed_data import seed_database
 from app.models import Grade, Subject, Topic, Task, User, TaskAttempt, StudentPresence
+from app.services.phone_specs import PhoneSpecsError, PhoneSpecsService
 
 class TestSchoolPlatform(unittest.TestCase):
     @classmethod
@@ -1716,7 +1720,7 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertEqual(student_entry["solved_count"], 30)
 
     def test_25_informatics_8class_pc_investigation_cabinet(self):
-        # 1. Verify Hierarchy API has Grade 8 -> Informatics -> PC Investigation topic
+        # 1. Verify the practical topic remains in the Grade 8 hierarchy
         hierarchy = self.client.get("/api/hierarchy")
         self.assertEqual(hierarchy.status_code, 200)
         grade8 = next((g for g in hierarchy.json()["grades"] if g["slug"] == "grade-8"), None)
@@ -1726,75 +1730,24 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertIsNotNone(informatics)
         topic = next((t for t in informatics["topics"] if t["room_code"] == "info-8-pc-investigation"), None)
         self.assertIsNotNone(topic)
-        self.assertEqual(topic["tasks_count"], 20)
-        self.assertIn("Дослідження характеристик власного ПК", topic["name"])
+        self.assertEqual(topic["tasks_count"], 1)
+        self.assertIn("Процесор, внутрішня і зовнішня пам'ять", topic["name"])
 
-        # 2. Verify HTML Room page
+        # 2. Verify the room remains accessible and the platform instructions are seeded
         room_page = self.client.get("/room/info-8-pc-investigation")
         self.assertEqual(room_page.status_code, 200)
-        html = room_page.text
-        self.assertIn("slide-deck-viewer", html)
+        theory = Path("app/seed_data.py").read_text(encoding="utf-8")
+        for section in ("### macOS (комп'ютер Mac)", "### Android (телефон)", "### iOS (iPhone)", "Диспетчер завдань", "msinfo32", "Технічний паспорт"):
+            self.assertIn(section, theory)
 
-        # 3. Verify JS handles topic room
-        student_js = Path("app/static/js/student.js").read_text(encoding="utf-8")
-        self.assertIn("info-8-pc-investigation", student_js)
-
-        # 4. Verify Student can fetch and answer all 20 tasks
-        device_id = f"test-dev-{uuid.uuid4()}"
-        auth_resp = self.client.post("/api/auth/student-session", json={
-            "name": "Учень 8 класу (Дослідження ПК)",
-            "device_id": device_id,
-            "grade_level": 8,
-            "class_letter": "Б"
-        })
-        self.assertEqual(auth_resp.status_code, 200)
-        user_id = auth_resp.json()["user_id"]
-
-        tasks_resp = self.client.get(f"/api/tasks/topic/info-8-pc-investigation?user_id={user_id}")
+        # 3. The old quiz has been replaced by one structured practical task
+        tasks_resp = self.client.get("/api/tasks/topic/info-8-pc-investigation")
         self.assertEqual(tasks_resp.status_code, 200)
         tasks = tasks_resp.json()["tasks"]
-        self.assertEqual(len(tasks), 20)
-
-        expected_answers = [
-            "B",             # 1. Комбінація клавіш Task Manager (Ctrl+Shift+Esc)
-            "B",             # 2. Маркування моделі CPU 12400F (12 покоління)
-            "B",             # 3. Кількість потоків на ядро (12 / 6 = 2)
-            "A",             # 4. Найшвидший рівень кешу (L1)
-            "A, B, C",       # 5. Висновки про RAM (16 ГБ, 3200 МГц, 2 з 4 слотів)
-            "B",             # 6. Відсоток заповненості RAM (4.8 / 16.0 = 30%)
-            "B",             # 7. Особливість NVMe SSD
-            "B",             # 8. Зайнятий простір на диску (480 - 120 = 360 ГБ)
-            "A",             # 9. Команда msinfo32
-            "B",             # 10. Команда dxdiag
-            "A, B, C, D",    # 11. Параметри утиліти CPU-Z
-            "B",             # 12. Параметри CrystalDiskInfo (S.M.A.R.T., здоров'я, температура)
-            "B",             # 13. Диспетчер пристроїв: 8 рядків процесора (8 потоків)
-            "A",             # 14. Апгрейд RAM до 16 ГБ у Dual-channel
-            "B",             # 15. Нормальний діапазон температур CPU (35-55 °C)
-            "B",             # 16. Різниця Flash UEFI/BIOS (ROM) та SSD
-            "B",             # 17. Час копіювання файлу (4800 / 80 = 60 секунд)
-            "A",             # 18. Порівняння ПК з SSD проти HDD
-            "A",             # 19. Команди термінала systeminfo / lscpu
-            "A"              # 20. Підсумковий технічний паспорт ПК
-        ]
-
-        for idx, task in enumerate(tasks):
-            sub_resp = self.client.post("/api/tasks/submit", json={
-                "user_id": user_id,
-                "task_id": task["id"],
-                "submitted_answer": expected_answers[idx],
-                "room_code": "info-8-pc-investigation"
-            })
-            self.assertEqual(sub_resp.status_code, 200)
-            self.assertTrue(sub_resp.json()["is_correct"], f"Task {idx+1} failed with {expected_answers[idx]}: {sub_resp.json()}")
-
-        # 5. Verify teacher dashboard reflects completed tasks
-        dash_resp = self.client.get("/api/teacher/rooms/info-8-pc-investigation/dashboard")
-        self.assertEqual(dash_resp.status_code, 200)
-        dash_data = dash_resp.json()
-        student_entry = next((s for s in dash_data["students"] if s["user_id"] == user_id), None)
-        self.assertIsNotNone(student_entry)
-        self.assertEqual(student_entry["solved_count"], 20)
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual(tasks[0]["task_order"], 1)
+        self.assertEqual(tasks[0]["task_type"], "device_spec_report")
+        self.assertIn("технічний паспорт", tasks[0]["question"].lower())
 
     def test_26_informatics_9class_hyperlinks_collaboration_cabinet(self):
         # 1. Verify Hierarchy API has Grade 9 -> Informatics -> Hyperlinks topic
@@ -2164,6 +2117,309 @@ class TestSchoolPlatform(unittest.TestCase):
         history_answers = [attempt["submitted_answer"] for attempt in task1_progress["history"]]
         self.assertIn(factor_error, history_answers)
         self.assertIn(answers[0], history_answers)
+
+    def test_31_info_8_device_report_create_update_and_validation(self):
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 8 класу (Технічний паспорт)",
+            "device_id": f"test-dev-{uuid.uuid4()}",
+            "grade_level": 8,
+            "class_letter": "А"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        room_page = self.client.get("/room/info-8-pc-investigation")
+        self.assertEqual(room_page.status_code, 200)
+        self.assertIn('id="device-spec-workspace"', room_page.text)
+
+        report_url = f"/api/device-reports/info-8-pc-investigation/{user_id}"
+        initial_resp = self.client.get(report_url)
+        self.assertEqual(initial_resp.status_code, 200)
+        self.assertIsNone(initial_resp.json()["report"])
+
+        computer_report = {
+            "device_type": "computer",
+            "cpu_model": "Intel Core i5-12400",
+            "cpu_cores": 6,
+            "cpu_frequency_ghz": 2.5,
+            "cpu_bitness": 64,
+            "ram_model": "DDR4",
+            "ram_capacity_gb": 16,
+            "storage_type": "NVMe SSD",
+            "storage_capacity_gb": 512
+        }
+        create_resp = self.client.put(report_url, json=computer_report)
+        self.assertEqual(create_resp.status_code, 200, create_resp.text)
+        created_report = create_resp.json()["report"]
+        self.assertEqual(created_report["device_type"], "computer")
+        self.assertIsNone(created_report["phone_platform"])
+        self.assertIsNone(created_report["phone_model"])
+        report_id = created_report["id"]
+
+        tasks_resp = self.client.get(f"/api/tasks/topic/info-8-pc-investigation?user_id={user_id}")
+        self.assertTrue(tasks_resp.json()["tasks"][0]["is_solved"])
+
+        updated_computer_report = {**computer_report, "cpu_model": "AMD Ryzen 5 5600X", "ram_capacity_gb": 32}
+        update_resp = self.client.put(report_url, json=updated_computer_report)
+        self.assertEqual(update_resp.status_code, 200, update_resp.text)
+        self.assertEqual(update_resp.json()["report"]["id"], report_id)
+        self.assertEqual(update_resp.json()["report"]["cpu_model"], "AMD Ryzen 5 5600X")
+        self.assertEqual(update_resp.json()["report"]["ram_capacity_gb"], 32)
+
+        invalid_phone = {
+            **computer_report,
+            "device_type": "phone",
+            "phone_platform": "android",
+            "phone_model": "   "
+        }
+        invalid_resp = self.client.put(report_url, json=invalid_phone)
+        self.assertEqual(invalid_resp.status_code, 422)
+        invalid_bitness = {**computer_report, "cpu_bitness": 128}
+        self.assertEqual(self.client.put(report_url, json=invalid_bitness).status_code, 422)
+        invalid_capacity = {**computer_report, "ram_capacity_gb": 0}
+        self.assertEqual(self.client.put(report_url, json=invalid_capacity).status_code, 422)
+
+        phone_report = {
+            "device_type": "phone",
+            "phone_platform": "android",
+            "phone_model": "Google Pixel 8",
+            "cpu_model": "Google Tensor G3",
+            "cpu_cores": 9,
+            "cpu_frequency_ghz": 2.9,
+            "cpu_bitness": 64,
+            "ram_model": "LPDDR5X",
+            "ram_capacity_gb": 8,
+            "storage_type": "UFS 3.1",
+            "storage_capacity_gb": 128
+        }
+        phone_resp = self.client.put(report_url, json=phone_report)
+        self.assertEqual(phone_resp.status_code, 200, phone_resp.text)
+        self.assertEqual(phone_resp.json()["report"]["id"], report_id)
+        self.assertEqual(phone_resp.json()["report"]["phone_platform"], "android")
+        self.assertEqual(phone_resp.json()["report"]["phone_model"], "Google Pixel 8")
+
+        restored_resp = self.client.get(report_url)
+        self.assertEqual(restored_resp.status_code, 200)
+        self.assertEqual(restored_resp.json()["report"]["device_type"], "phone")
+        self.assertEqual(restored_resp.json()["report"]["cpu_model"], "Google Tensor G3")
+
+    def test_32_phone_specs_verification_api_and_history(self):
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 8 класу (Перевірка телефона)",
+            "device_id": f"test-dev-{uuid.uuid4()}",
+            "grade_level": 8,
+            "class_letter": "Б"
+        })
+        user_id = auth_resp.json()["user_id"]
+        report_url = f"/api/device-reports/info-8-pc-investigation/{user_id}"
+        report = {
+            "device_type": "phone",
+            "phone_platform": "android",
+            "phone_model": "Samsung Galaxy A54 5G",
+            "cpu_model": "Exynos 1380",
+            "cpu_cores": 8,
+            "cpu_frequency_ghz": 2.4,
+            "cpu_bitness": 64,
+            "ram_model": "LPDDR4X",
+            "ram_capacity_gb": 8,
+            "storage_type": "UFS 2.2",
+            "storage_capacity_gb": 128
+        }
+        save_resp = self.client.put(report_url, json=report)
+        self.assertEqual(save_resp.status_code, 200, save_resp.text)
+        report_id = save_resp.json()["report"]["id"]
+
+        teacher_list = self.client.get("/api/teacher/rooms/info-8-pc-investigation/device-reports")
+        self.assertEqual(teacher_list.status_code, 200)
+        current_report = next(report for report in teacher_list.json()["reports"] if report["id"] == report_id)
+        self.assertEqual(current_report["verification_history"], [])
+        teacher_page = self.client.get("/teacher/room/info-8-pc-investigation")
+        self.assertEqual(teacher_page.status_code, 200)
+        self.assertIn('id="device-reports-section"', teacher_page.text)
+        self.assertIn("teacher.js?v=20261115_4", teacher_page.text)
+
+        reference = {
+            "canonical_model": "Samsung Galaxy A54 5G",
+            "model_confidence": "high",
+            "cpu_model_options": ["Exynos 1380"],
+            "cpu_cores_options": [8],
+            "cpu_frequency_ghz_options": [2.4, 2.0],
+            "cpu_bitness_options": [64],
+            "ram_model_options": ["LPDDR4X"],
+            "ram_capacity_gb_options": [6, 8],
+            "storage_type_options": ["UFS 2.2"],
+            "storage_capacity_gb_options": [128, 256],
+            "notes": "На ринку доступні варіанти RAM і сховища."
+        }
+        provider_response = {
+            "answer": json.dumps(reference),
+            "results": [{"title": "Samsung specifications", "url": "https://www.samsung.com/phones/galaxy-a54/specs/"}],
+        }
+        with patch("app.services.phone_specs.PhoneSpecsService._request_reference", new_callable=AsyncMock, return_value=provider_response):
+            verify_resp = self.client.post(f"/api/teacher/device-reports/{report_id}/verify-phone")
+        self.assertEqual(verify_resp.status_code, 200, verify_resp.text)
+        verification = verify_resp.json()["verification"]
+        self.assertEqual(verification["status"], "completed")
+        self.assertEqual(verification["provider"], "tavily-search")
+        self.assertEqual(len(verification["comparison"]), 8)
+        self.assertTrue(all(item["status"] == "збігається" for item in verification["comparison"]))
+        self.assertEqual(verification["sources"][0]["url"], "https://www.samsung.com/phones/galaxy-a54/specs/")
+
+        with patch("app.services.phone_specs.config.TAVILY_API_KEY", ""):
+            missing_key_resp = self.client.post(f"/api/teacher/device-reports/{report_id}/verify-phone")
+        self.assertEqual(missing_key_resp.status_code, 200, missing_key_resp.text)
+        self.assertEqual(missing_key_resp.json()["verification"]["status"], "missing_api_key")
+
+        with patch("app.services.phone_specs.PhoneSpecsService._request_reference", new_callable=AsyncMock, side_effect=PhoneSpecsError("timeout", "Час очікування вичерпано")):
+            timeout_resp = self.client.post(f"/api/teacher/device-reports/{report_id}/verify-phone")
+        self.assertEqual(timeout_resp.status_code, 200, timeout_resp.text)
+        self.assertEqual(timeout_resp.json()["verification"]["status"], "timeout")
+
+        final_list = self.client.get("/api/teacher/rooms/info-8-pc-investigation/device-reports")
+        current_report = next(report for report in final_list.json()["reports"] if report["id"] == report_id)
+        history = current_report["verification_history"]
+        self.assertEqual(len(history), 3)
+        self.assertEqual(history[0]["status"], "timeout")
+        self.assertEqual(history[1]["status"], "missing_api_key")
+        self.assertEqual(history[2]["status"], "completed")
+
+    def test_33_phone_specs_variants_ambiguity_and_incomplete_sources(self):
+        service = PhoneSpecsService()
+        report = {
+            "device_type": "phone",
+            "phone_platform": "android",
+            "phone_model": "Samsung Galaxy A54 5G",
+            "cpu_model": "Exynos 1380",
+            "cpu_cores": 12,
+            "cpu_frequency_ghz": 2.4,
+            "cpu_bitness": 64,
+            "ram_model": "LPDDR4X",
+            "ram_capacity_gb": 8,
+            "storage_type": "UFS 2.2",
+            "storage_capacity_gb": 128
+        }
+        reference = {
+            "canonical_model": "Samsung Galaxy A54 5G",
+            "model_confidence": "high",
+            "cpu_model_options": ["Exynos 1380"],
+            "cpu_cores_options": [8],
+            "cpu_frequency_ghz_options": [2.4],
+            "cpu_bitness_options": [64],
+            "ram_model_options": ["LPDDR4X"],
+            "ram_capacity_gb_options": [6, 8],
+            "storage_type_options": ["UFS 2.2"],
+            "storage_capacity_gb_options": [128, 256],
+            "notes": "Залежно від конфігурації доступно декілька варіантів."
+        }
+        source = {"title": "Офіційні характеристики", "url": "https://example.com/specs"}
+        result = asyncio.run(service.verify_phone(report, provider=AsyncMock(return_value={
+            "answer": json.dumps(reference), "results": [source]
+        })))
+        self.assertEqual(result.status, "completed")
+        statuses = {item["field"]: item["status"] for item in result.comparison}
+        self.assertEqual(statuses["cpu_cores"], "розбіжність")
+        self.assertEqual(statuses["ram_capacity_gb"], "збігається")
+        self.assertEqual(statuses["storage_capacity_gb"], "збігається")
+
+        no_sources = asyncio.run(service.verify_phone(report, provider=AsyncMock(return_value={
+            "answer": json.dumps(reference), "results": []
+        })))
+        self.assertEqual(no_sources.status, "incomplete_sources")
+        self.assertTrue(all(item["status"] == "не вдалося перевірити" for item in no_sources.comparison))
+
+        ambiguous_reference = {**reference, "canonical_model": "Невідома модель", "model_confidence": "low"}
+        ambiguous = asyncio.run(service.verify_phone(report, provider=AsyncMock(return_value={
+            "answer": json.dumps(ambiguous_reference), "results": [source]
+        })))
+        self.assertEqual(ambiguous.status, "ambiguous_model")
+        self.assertTrue(all(item["status"] == "не вдалося перевірити" for item in ambiguous.comparison))
+
+        narrative = asyncio.run(service.verify_phone(report, provider=AsyncMock(return_value={
+            "answer": (
+                "Samsung Galaxy A54 5G uses the Exynos 1380 octa-core 64-bit processor with a maximum "
+                "frequency of 2.4 GHz. It has 6 GB or 8 GB LPDDR4X RAM and 128 GB or 256 GB UFS 2.2 storage."
+            ),
+            "results": [{
+                **source,
+                "content": "Galaxy A54 5G specifications: Exynos 1380; 8-core CPU; 6/8 GB RAM; 128/256 GB storage."
+            }],
+        })))
+        self.assertEqual(narrative.status, "completed")
+        self.assertEqual(narrative.reference_specs["cpu_model_options"], ["Exynos 1380"])
+        self.assertEqual(narrative.reference_specs["cpu_cores_options"], [8])
+        self.assertEqual(narrative.reference_specs["ram_capacity_gb_options"], [6.0, 8.0])
+        self.assertEqual(narrative.reference_specs["storage_capacity_gb_options"], [128.0, 256.0])
+
+        partial_json = asyncio.run(service.verify_phone(report, provider=AsyncMock(return_value={
+            "answer": json.dumps({
+                "canonical_model": "Samsung Galaxy A54 5G",
+                "model_confidence": "HIGH",
+                "cpu_model_options": "Exynos 1380",
+                "cpu_cores_options": "8 cores",
+                "cpu_frequency_ghz_options": "2.4 GHz",
+                "cpu_bitness_options": 64,
+                "ram_model_options": "LPDDR4X",
+                "ram_capacity_gb_options": "6 or 8 GB",
+                "storage_capacity_gb_options": [128, 256],
+                "unexpected_provider_field": True,
+            }),
+            "results": [source],
+        })))
+        self.assertEqual(partial_json.status, "completed")
+        self.assertEqual(partial_json.reference_specs["cpu_cores_options"], [8])
+        self.assertEqual(partial_json.reference_specs["ram_capacity_gb_options"], [6.0, 8.0])
+        self.assertEqual(partial_json.reference_specs["storage_type_options"], [])
+
+        with self.assertRaises(PhoneSpecsError) as invalid_response:
+            asyncio.run(service.verify_phone(report, provider=AsyncMock(return_value={"answer": "not-json"})))
+        self.assertEqual(invalid_response.exception.code, "invalid_response")
+
+    def test_34_phone_specs_http_timeout_is_controlled(self):
+        captured = {}
+
+        class TavilyResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return {"answer": "{}", "results": []}
+
+        class TavilyClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc_value, traceback):
+                return False
+
+            async def post(self, url, headers, json):
+                captured.update({"url": url, "headers": headers, "json": json})
+                return TavilyResponse()
+
+        class TimeoutClient:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc_value, traceback):
+                return False
+
+            async def post(self, *args, **kwargs):
+                raise httpx.TimeoutException("timed out")
+
+        service = PhoneSpecsService()
+        with patch("app.services.phone_specs.config.TAVILY_API_KEY", "tvly-test-key"), \
+                patch("app.services.phone_specs.httpx.AsyncClient", return_value=TavilyClient()):
+            response = asyncio.run(service._request_reference("android", "Samsung Galaxy A54 5G"))
+        self.assertEqual(response, {"answer": "{}", "results": []})
+        self.assertEqual(captured["url"], "https://api.tavily.com/search")
+        self.assertEqual(captured["headers"]["Authorization"], "Bearer tvly-test-key")
+        self.assertEqual(captured["json"]["include_answer"], "advanced")
+        self.assertIn("Samsung Galaxy A54 5G", captured["json"]["query"])
+
+        with patch("app.services.phone_specs.config.TAVILY_API_KEY", "tvly-test-key"), \
+                patch("app.services.phone_specs.httpx.AsyncClient", return_value=TimeoutClient()):
+            with self.assertRaises(PhoneSpecsError) as timeout:
+                asyncio.run(service._request_reference("android", "Samsung Galaxy A54 5G"))
+        self.assertEqual(timeout.exception.code, "timeout")
 
 if __name__ == "__main__":
     unittest.main()

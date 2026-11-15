@@ -1,5 +1,5 @@
 import datetime
-from sqlalchemy import Column, Integer, String, Boolean, Text, ForeignKey, DateTime, Index
+from sqlalchemy import Column, Integer, String, Boolean, Text, ForeignKey, DateTime, Float, Index, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -44,6 +44,7 @@ class Topic(Base):
     subject = relationship("Subject", back_populates="topics")
     tasks = relationship("Task", back_populates="topic", cascade="all, delete-orphan", order_by="Task.task_order")
     presences = relationship("StudentPresence", back_populates="topic", cascade="all, delete-orphan")
+    device_reports = relationship("DeviceReport", back_populates="topic", cascade="all, delete-orphan")
 
 
 class Task(Base):
@@ -80,6 +81,7 @@ class User(Base):
 
     attempts = relationship("TaskAttempt", back_populates="user", cascade="all, delete-orphan")
     presences = relationship("StudentPresence", back_populates="user", cascade="all, delete-orphan")
+    device_reports = relationship("DeviceReport", back_populates="user", cascade="all, delete-orphan")
 
 
 class StudentPresence(Base):
@@ -116,3 +118,53 @@ class TaskAttempt(Base):
 
     user = relationship("User", back_populates="attempts")
     task = relationship("Task", back_populates="attempts")
+
+
+class DeviceReport(Base):
+    __tablename__ = "device_reports"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    topic_id = Column(Integer, ForeignKey("topics.id", ondelete="CASCADE"), nullable=False, index=True)
+    device_type = Column(String(20), nullable=False)
+    phone_platform = Column(String(20), nullable=True)
+    phone_model = Column(String(150), nullable=True)
+    cpu_model = Column(String(200), nullable=False)
+    cpu_cores = Column(Integer, nullable=False)
+    cpu_frequency_ghz = Column(Float, nullable=False)
+    cpu_bitness = Column(Integer, nullable=False)
+    ram_model = Column(String(150), nullable=False)
+    ram_capacity_gb = Column(Float, nullable=False)
+    storage_type = Column(String(100), nullable=False)
+    storage_capacity_gb = Column(Float, nullable=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    user = relationship("User", back_populates="device_reports")
+    topic = relationship("Topic", back_populates="device_reports")
+    verifications = relationship(
+        "PhoneSpecVerification",
+        back_populates="report",
+        cascade="all, delete-orphan",
+        order_by="PhoneSpecVerification.created_at.desc()",
+    )
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "topic_id", name="uq_device_report_user_topic"),
+    )
+
+
+class PhoneSpecVerification(Base):
+    __tablename__ = "phone_spec_verifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    report_id = Column(Integer, ForeignKey("device_reports.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(50), nullable=False, default="tavily-search")
+    status = Column(String(30), nullable=False)
+    reference_specs_json = Column(Text, nullable=True)
+    comparison_json = Column(Text, nullable=True)
+    sources_json = Column(Text, nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False, index=True)
+
+    report = relationship("DeviceReport", back_populates="verifications")

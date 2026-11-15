@@ -624,6 +624,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
     }
 
+    setupDeviceReportForm();
     await loadTopicData();
     setupPresenceTracking();
     connectStudentWebSocket();
@@ -692,6 +693,9 @@ async function loadTopicData() {
         tasksList = data.tasks;
 
         configureTopicWorkspace();
+        if (currentRoomCode === "info-8-pc-investigation") {
+            await loadDeviceReport();
+        }
 
         // Render Topic Header Info
         document.getElementById("topic-grade-subject").textContent = `${currentTopic.grade_name} • ${currentTopic.subject_name}`;
@@ -722,6 +726,7 @@ function configureTopicWorkspace() {
     const isDocumentLayoutLesson = currentRoomCode === "info-9-document-layout";
     const isStylesLesson = currentRoomCode === "info-9-styles-and-structure";
     const isHardwareLesson = currentRoomCode === "info-8-pc-hardware" || currentRoomCode === "info-8-pc-investigation";
+    const isDeviceReportLesson = currentRoomCode === "info-8-pc-investigation";
     const isSlideDeckLesson = isTextFormatsLesson || isArchiveOperationsLesson || currentRoomCode === "info-8-compress" || isHardwareLesson;
     const hasLab = isTextFormatsLesson || isArchiveOperationsLesson || isDocumentLayoutLesson || isStylesLesson;
 
@@ -743,9 +748,15 @@ function configureTopicWorkspace() {
     const downloadBtn = document.getElementById("slide-pptx-download-btn");
     const tabBtnLab = document.getElementById("tab-btn-lab");
     const slideDeckViewer = document.getElementById("slide-deck-viewer");
+    const deviceSpecWorkspace = document.getElementById("device-spec-workspace");
+    const taskNavContainer = document.getElementById("task-nav-container");
+    const activeTaskCard = document.getElementById("active-task-card");
 
     if (tabBtnLab) tabBtnLab.classList.toggle("hidden", !hasLab);
     if (slideDeckViewer) slideDeckViewer.classList.toggle("hidden", !isSlideDeckLesson);
+    if (deviceSpecWorkspace) deviceSpecWorkspace.classList.toggle("hidden", !isDeviceReportLesson);
+    if (taskNavContainer) taskNavContainer.classList.toggle("hidden", isDeviceReportLesson);
+    if (activeTaskCard) activeTaskCard.classList.toggle("hidden", isDeviceReportLesson);
 
     if (lab8) lab8.classList.toggle("hidden", isTextFormatsLesson || isArchiveOperationsLesson || isDocumentLayoutLesson || isStylesLesson || !hasLab);
     if (lab8Archives) lab8Archives.classList.toggle("hidden", !isArchiveOperationsLesson);
@@ -764,6 +775,152 @@ function configureTopicWorkspace() {
     }
     if (isTextFormatsLesson) restoreFormatsSizes();
     if (isArchiveOperationsLesson) restoreArchiveSizes();
+    if (isDeviceReportLesson) syncDeviceReportFields();
+}
+
+function setupDeviceReportForm() {
+    const form = document.getElementById("device-spec-form");
+    const deviceType = document.getElementById("device-type-select");
+    const computerOs = document.getElementById("computer-os-select");
+    const phonePlatform = document.getElementById("phone-platform-select");
+    if (!form || !deviceType) return;
+
+    deviceType.addEventListener("change", syncDeviceReportFields);
+    if (computerOs) computerOs.addEventListener("change", syncDeviceReportGuides);
+    if (phonePlatform) phonePlatform.addEventListener("change", syncDeviceReportGuides);
+    form.addEventListener("submit", saveDeviceReport);
+}
+
+function syncDeviceReportFields() {
+    const deviceType = document.getElementById("device-type-select");
+    const fields = document.getElementById("device-spec-fields");
+    const computerOs = document.getElementById("computer-os-field");
+    const phoneIdentity = document.getElementById("phone-identity-fields");
+    const phonePlatform = document.getElementById("phone-platform-select");
+    const phoneModel = document.getElementById("phone-model-input");
+    if (!deviceType || !fields) return;
+
+    const selectedType = deviceType.value;
+    const hasDevice = selectedType === "computer" || selectedType === "phone";
+    const isPhone = selectedType === "phone";
+    fields.classList.toggle("hidden", !hasDevice);
+    fields.disabled = !hasDevice;
+    if (computerOs) computerOs.classList.toggle("hidden", selectedType !== "computer");
+    if (phoneIdentity) {
+        phoneIdentity.classList.toggle("hidden", !isPhone);
+        phoneIdentity.classList.toggle("grid", isPhone);
+        phoneIdentity.classList.toggle("grid-cols-1", isPhone);
+        phoneIdentity.classList.toggle("md:grid-cols-2", isPhone);
+    }
+    if (phonePlatform) {
+        phonePlatform.disabled = !isPhone;
+        phonePlatform.required = isPhone;
+    }
+    if (phoneModel) {
+        phoneModel.disabled = !isPhone;
+        phoneModel.required = isPhone;
+    }
+    syncDeviceReportGuides();
+}
+
+function syncDeviceReportGuides() {
+    const deviceType = document.getElementById("device-type-select");
+    const platform = deviceType && deviceType.value === "phone"
+        ? document.getElementById("phone-platform-select")?.value
+        : document.getElementById("computer-os-select")?.value;
+    document.querySelectorAll("[data-device-guide]").forEach(guide => {
+        guide.classList.toggle("hidden", guide.dataset.deviceGuide !== platform);
+    });
+}
+
+async function loadDeviceReport() {
+    const status = document.getElementById("device-spec-status");
+    try {
+        const response = await fetch(`/api/device-reports/${currentRoomCode}/${currentUser.user_id}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Не вдалося завантажити збережений паспорт.");
+        if (!data.report) {
+            if (status) status.textContent = "Паспорт ще не збережено. Заповніть поля та натисніть кнопку нижче.";
+            return;
+        }
+
+        const report = data.report;
+        const values = {
+            "device-type-select": report.device_type,
+            "phone-platform-select": report.phone_platform || "",
+            "phone-model-input": report.phone_model || "",
+            "cpu-model-input": report.cpu_model,
+            "cpu-cores-input": report.cpu_cores,
+            "cpu-frequency-input": report.cpu_frequency_ghz,
+            "cpu-bitness-select": report.cpu_bitness,
+            "ram-model-input": report.ram_model,
+            "ram-capacity-input": report.ram_capacity_gb,
+            "storage-type-input": report.storage_type,
+            "storage-capacity-input": report.storage_capacity_gb,
+        };
+        Object.entries(values).forEach(([id, value]) => {
+            const input = document.getElementById(id);
+            if (input && value !== null && value !== undefined) input.value = value;
+        });
+        syncDeviceReportFields();
+        if (status) status.textContent = "Збережений паспорт відновлено. Ви можете відредагувати його та зберегти знову.";
+    } catch (error) {
+        console.error("Device report load failed:", error);
+        if (status) status.textContent = error.message || "Не вдалося завантажити збережений паспорт.";
+    }
+}
+
+async function saveDeviceReport(event) {
+    event.preventDefault();
+    const form = document.getElementById("device-spec-form");
+    const status = document.getElementById("device-spec-status");
+    const button = document.getElementById("device-spec-save-button");
+    if (!form || !form.reportValidity()) return;
+
+    const isPhone = document.getElementById("device-type-select").value === "phone";
+    const payload = {
+        device_type: document.getElementById("device-type-select").value,
+        phone_platform: isPhone ? document.getElementById("phone-platform-select").value : null,
+        phone_model: isPhone ? document.getElementById("phone-model-input").value.trim() : null,
+        cpu_model: document.getElementById("cpu-model-input").value.trim(),
+        cpu_cores: Number(document.getElementById("cpu-cores-input").value),
+        cpu_frequency_ghz: Number(document.getElementById("cpu-frequency-input").value),
+        cpu_bitness: Number(document.getElementById("cpu-bitness-select").value),
+        ram_model: document.getElementById("ram-model-input").value.trim(),
+        ram_capacity_gb: Number(document.getElementById("ram-capacity-input").value),
+        storage_type: document.getElementById("storage-type-input").value.trim(),
+        storage_capacity_gb: Number(document.getElementById("storage-capacity-input").value),
+    };
+
+    if (status) status.textContent = "Зберігаємо технічний паспорт…";
+    if (button) button.disabled = true;
+    try {
+        const response = await fetch(`/api/device-reports/${currentRoomCode}/${currentUser.user_id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            const detail = Array.isArray(data.detail) ? data.detail.map(error => error.msg).join("; ") : data.detail;
+            throw new Error(detail || "Не вдалося зберегти технічний паспорт.");
+        }
+
+        const task = tasksList.find(item => item.task_type === "device_spec_report");
+        if (task) {
+            task.is_solved = true;
+            task.last_is_correct = true;
+            task.last_answer = "Технічний паспорт збережено";
+            task.attempts_count = Math.max(task.attempts_count || 0, 1);
+        }
+        renderTaskNavPills();
+        updateProgressBar();
+        if (status) status.textContent = "Технічний паспорт збережено. Його можна будь-коли відредагувати.";
+    } catch (error) {
+        if (status) status.textContent = error.message || "Помилка збереження. Перевірте з'єднання та спробуйте ще раз.";
+    } finally {
+        if (button) button.disabled = false;
+    }
 }
 
 function renderTheory(markdownText) {
