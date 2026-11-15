@@ -1200,6 +1200,7 @@ function setActiveCommonDenomField(field) {
     const k1Den = document.getElementById("denom-k1-input-den");
     const k2Num = document.getElementById("denom-k2-input-num");
     const k2Den = document.getElementById("denom-k2-input-den");
+    const resultInput = document.getElementById("denom-add-sub-result-input");
     if (!lcmInput || !k1Num || !k2Num) return;
 
     lcmInput.className = "w-full text-center text-lg sm:text-2xl font-black py-2.5 px-4 rounded-xl border-2 border-indigo-300 bg-white outline-none transition tracking-wide";
@@ -1207,6 +1208,9 @@ function setActiveCommonDenomField(field) {
     k1Den.className = "w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-300 outline-none text-emerald-800 bg-emerald-50";
     k2Num.className = "w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-300 outline-none text-emerald-800 bg-emerald-50";
     k2Den.className = "w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-300 outline-none text-emerald-800 bg-emerald-50";
+    if (resultInput) {
+        resultInput.className = "w-full text-center text-lg sm:text-2xl font-black py-2 px-3 rounded-xl border-2 border-amber-300 bg-white outline-none transition tracking-wide text-slate-900";
+    }
 
     if (field === "lcm") {
         lcmInput.className = "w-full text-center text-lg sm:text-2xl font-black py-2.5 px-4 rounded-xl border-2 border-indigo-500 bg-indigo-50/40 ring-4 ring-indigo-500/20 outline-none transition tracking-wide";
@@ -1216,6 +1220,8 @@ function setActiveCommonDenomField(field) {
     } else if (field === "k2") {
         k2Num.className = "w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-500 bg-emerald-100 ring-2 ring-emerald-500/30 outline-none text-emerald-900";
         k2Den.className = "w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-500 bg-emerald-100 ring-2 ring-emerald-500/30 outline-none text-emerald-900";
+    } else if (field === "result" && resultInput) {
+        resultInput.className = "w-full text-center text-lg sm:text-2xl font-black py-2 px-3 rounded-xl border-2 border-amber-500 bg-amber-50/40 ring-4 ring-amber-500/20 outline-none transition tracking-wide text-slate-900";
     }
 }
 
@@ -1260,6 +1266,7 @@ function updateFractionCommonDenomInputs() {
     const lcmInput = document.getElementById("denom-lcm-input");
     const k1Num = document.getElementById("denom-k1-input-num");
     const k2Num = document.getElementById("denom-k2-input-num");
+    const resultInput = document.getElementById("denom-add-sub-result-input");
     const answerInput = document.getElementById("answer-input");
     const previewEl = document.getElementById("denom-preview-summary");
     const lcmPreviewEl = document.getElementById("denom-lcm-preview");
@@ -1273,6 +1280,8 @@ function updateFractionCommonDenomInputs() {
         } catch (e) {}
     }
 
+    const isFractionAddSub = (currentRoomCode === "math-6-fraction-add-sub") || (task && (task.task_type === "fraction_add_sub_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_add_sub") : task.options.mode === "fraction_common_denom_add_sub"))));
+
     const frac1 = (options && options.frac1) || {num: 1, den: 4};
     const frac2 = (options && options.frac2) || {num: 1, den: 6};
 
@@ -1280,6 +1289,7 @@ function updateFractionCommonDenomInputs() {
     const k1Val = k1Num.value.trim();
     const k2Val = k2Num.value.trim();
     const signVal = selectedCommonDenomSign;
+    const resVal = resultInput ? resultInput.value.trim() : "";
 
     // LCM factors live product calculation
     if (lVal) {
@@ -1306,16 +1316,19 @@ function updateFractionCommonDenomInputs() {
     const resNum1El = document.getElementById("denom-frac1-res-num");
     const resDen1El = document.getElementById("denom-frac1-res-den");
     const compFrac1El = document.getElementById("denom-compare-frac1-display");
+    const addSubFrac1El = document.getElementById("denom-add-sub-frac1-display");
     if (!isNaN(k1Int) && k1Int > 0) {
         const num1 = frac1.num * k1Int;
         const den1 = frac1.den * k1Int;
         if (resNum1El) resNum1El.textContent = num1;
         if (resDen1El) resDen1El.textContent = den1;
         if (compFrac1El) compFrac1El.innerHTML = `<span class="inline-fraction"><span class="num">${num1}</span><span class="denom">${den1}</span></span>`;
+        if (addSubFrac1El) addSubFrac1El.innerHTML = `<span class="inline-fraction"><span class="num">${num1}</span><span class="denom">${den1}</span></span>`;
     } else {
         if (resNum1El) resNum1El.textContent = "?";
         if (resDen1El) resDen1El.textContent = "?";
         if (compFrac1El) compFrac1El.innerHTML = "?";
+        if (addSubFrac1El) addSubFrac1El.innerHTML = "?";
     }
 
     // Fraction 2 calculation
@@ -1323,22 +1336,39 @@ function updateFractionCommonDenomInputs() {
     const resNum2El = document.getElementById("denom-frac2-res-num");
     const resDen2El = document.getElementById("denom-frac2-res-den");
     const compFrac2El = document.getElementById("denom-compare-frac2-display");
+    const addSubFrac2El = document.getElementById("denom-add-sub-frac2-display");
     if (!isNaN(k2Int) && k2Int > 0) {
         const num2 = frac2.num * k2Int;
         const den2 = frac2.den * k2Int;
         if (resNum2El) resNum2El.textContent = num2;
         if (resDen2El) resDen2El.textContent = den2;
         if (compFrac2El) compFrac2El.innerHTML = `<span class="inline-fraction"><span class="num">${num2}</span><span class="denom">${den2}</span></span>`;
+        if (addSubFrac2El) addSubFrac2El.innerHTML = `<span class="inline-fraction"><span class="num">${num2}</span><span class="denom">${den2}</span></span>`;
     } else {
         if (resNum2El) resNum2El.textContent = "?";
         if (resDen2El) resDen2El.textContent = "?";
         if (compFrac2El) compFrac2El.innerHTML = "?";
+        if (addSubFrac2El) addSubFrac2El.innerHTML = "?";
     }
 
-    // Combined answer string: "LCM; k1; k2; sign"
+    // Operation display for add/sub
+    const opDisplayEl = document.getElementById("denom-add-sub-op-display");
+    if (opDisplayEl && options && options.operation) {
+        opDisplayEl.textContent = options.operation === "-" ? "−" : "+";
+    }
+
+    // Combined answer string:
+    // For comparison: "LCM; k1; k2; sign"
+    // For add/sub: "LCM; k1; k2; result"
     let combined = "";
-    if (lVal || k1Val || k2Val || signVal) {
-        combined = `${lVal || '?'}; ${k1Val || '?'}; ${k2Val || '?'}; ${signVal || '?'}`;
+    if (isFractionAddSub) {
+        if (lVal || k1Val || k2Val || resVal) {
+            combined = `${lVal || '?'}; ${k1Val || '?'}; ${k2Val || '?'}; ${resVal || '?'}`;
+        }
+    } else {
+        if (lVal || k1Val || k2Val || signVal) {
+            combined = `${lVal || '?'}; ${k1Val || '?'}; ${k2Val || '?'}; ${signVal || '?'}`;
+        }
     }
 
     answerInput.value = combined;
@@ -1347,12 +1377,22 @@ function updateFractionCommonDenomInputs() {
     }
 
     if (previewEl) {
-        if (!lVal && !k1Val && !k2Val && !signVal) {
-            previewEl.innerHTML = `Ваша відповідь: <span class="text-slate-400 font-normal">заповніть усі кроки (НСК, множники, знак)</span>`;
+        if (isFractionAddSub) {
+            if (!lVal && !k1Val && !k2Val && !resVal) {
+                previewEl.innerHTML = `Ваша відповідь: <span class="text-slate-400 font-normal">заповніть усі кроки (НСК, множники, результат)</span>`;
+            } else {
+                const f1Str = (k1Int > 0) ? `${frac1.num * k1Int}/${frac1.den * k1Int}` : '...';
+                const f2Str = (k2Int > 0) ? `${frac2.num * k2Int}/${frac2.den * k2Int}` : '...';
+                previewEl.innerHTML = `Ваша відповідь: НСК = <strong class="text-indigo-900">${lVal || '...'}</strong> | ${frac1.num}/${frac1.den} · ${k1Val || '...'} = <strong class="text-emerald-900">${f1Str}</strong> | ${frac2.num}/${frac2.den} · ${k2Val || '...'} = <strong class="text-emerald-900">${f2Str}</strong> | Результат: <strong class="text-amber-900 text-base">${resVal ? formatMathFractions(resVal) : '...'}</strong>`;
+            }
         } else {
-            const f1Str = (k1Int > 0) ? `${frac1.num * k1Int}/${frac1.den * k1Int}` : '...';
-            const f2Str = (k2Int > 0) ? `${frac2.num * k2Int}/${frac2.den * k2Int}` : '...';
-            previewEl.innerHTML = `Ваша відповідь: НСК = <strong class="text-indigo-900">${lVal || '...'}</strong> | ${frac1.num}/${frac1.den} · ${k1Val || '...'} = <strong class="text-emerald-900">${f1Str}</strong> | ${frac2.num}/${frac2.den} · ${k2Val || '...'} = <strong class="text-emerald-900">${f2Str}</strong> | Знак: <strong class="text-amber-900 text-base">${signVal || '...'}</strong>`;
+            if (!lVal && !k1Val && !k2Val && !signVal) {
+                previewEl.innerHTML = `Ваша відповідь: <span class="text-slate-400 font-normal">заповніть усі кроки (НСК, множники, знак)</span>`;
+            } else {
+                const f1Str = (k1Int > 0) ? `${frac1.num * k1Int}/${frac1.den * k1Int}` : '...';
+                const f2Str = (k2Int > 0) ? `${frac2.num * k2Int}/${frac2.den * k2Int}` : '...';
+                previewEl.innerHTML = `Ваша відповідь: НСК = <strong class="text-indigo-900">${lVal || '...'}</strong> | ${frac1.num}/${frac1.den} · ${k1Val || '...'} = <strong class="text-emerald-900">${f1Str}</strong> | ${frac2.num}/${frac2.den} · ${k2Val || '...'} = <strong class="text-emerald-900">${f2Str}</strong> | Знак: <strong class="text-amber-900 text-base">${signVal || '...'}</strong>`;
+            }
         }
     }
 }
@@ -1486,7 +1526,7 @@ function fractionKeypadPress(val) {
 
     const isMixedFraction = (task && (task.task_type === "mixed_fraction"));
     const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
-    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (task && (task.task_type === "fraction_comparison_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") : task.options.mode === "fraction_common_denom_compare"))));
+    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (currentRoomCode === "math-6-fraction-add-sub") || (task && (["fraction_comparison_steps", "fraction_add_sub_steps"].includes(task.task_type) || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") || task.options.includes("fraction_common_denom_add_sub") : ["fraction_common_denom_compare", "fraction_common_denom_add_sub"].includes(task.options.mode)))));
 
     if (isFractionCommonDenom) {
         if (activeCommonDenomField === "lcm") {
@@ -1513,6 +1553,13 @@ function fractionKeypadPress(val) {
             if (!targetInput) return;
             targetInput.value += val;
             syncK2Input(targetInput.value);
+        } else if (activeCommonDenomField === "result") {
+            const targetInput = document.getElementById("denom-add-sub-result-input");
+            if (!targetInput || val === ",") return;
+            if (val === "/" && targetInput.value.includes("/")) return;
+            if (val === " " && (!targetInput.value || targetInput.value.endsWith(" "))) return;
+            targetInput.value += val;
+            updateFractionCommonDenomInputs();
         }
     } else if (isFractionReductionGCD) {
         const targetInput = activeReductionField === "gcd" 
@@ -1573,7 +1620,7 @@ function fractionKeypadBackspace() {
 
     const isMixedFraction = (task && (task.task_type === "mixed_fraction"));
     const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
-    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (task && (task.task_type === "fraction_comparison_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") : task.options.mode === "fraction_common_denom_compare"))));
+    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (currentRoomCode === "math-6-fraction-add-sub") || (task && (["fraction_comparison_steps", "fraction_add_sub_steps"].includes(task.task_type) || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") || task.options.includes("fraction_common_denom_add_sub") : ["fraction_common_denom_compare", "fraction_common_denom_add_sub"].includes(task.options.mode)))));
 
     if (isFractionCommonDenom) {
         if (activeCommonDenomField === "lcm") {
@@ -1591,6 +1638,12 @@ function fractionKeypadBackspace() {
             const targetInput = document.getElementById("denom-k2-input-num");
             if (targetInput) {
                 syncK2Input(targetInput.value.slice(0, -1));
+            }
+        } else if (activeCommonDenomField === "result") {
+            const targetInput = document.getElementById("denom-add-sub-result-input");
+            if (targetInput) {
+                targetInput.value = targetInput.value.slice(0, -1);
+                updateFractionCommonDenomInputs();
             }
         }
     } else if (isFractionReductionGCD) {
@@ -1621,11 +1674,13 @@ function fractionKeypadClear() {
 
     const isMixedFraction = (task && (task.task_type === "mixed_fraction"));
     const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
-    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (task && (task.task_type === "fraction_comparison_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") : task.options.mode === "fraction_common_denom_compare"))));
+    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (currentRoomCode === "math-6-fraction-add-sub") || (task && (["fraction_comparison_steps", "fraction_add_sub_steps"].includes(task.task_type) || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") || task.options.includes("fraction_common_denom_add_sub") : ["fraction_common_denom_compare", "fraction_common_denom_add_sub"].includes(task.options.mode)))));
 
     if (isFractionCommonDenom) {
         const lcmInput = document.getElementById("denom-lcm-input");
         if (lcmInput) lcmInput.value = "";
+        const resultInput = document.getElementById("denom-add-sub-result-input");
+        if (resultInput) resultInput.value = "";
         syncK1Input("");
         syncK2Input("");
         selectCommonDenomSign("");
@@ -1667,6 +1722,7 @@ function renderActiveTask() {
     const fractionKeypad = document.getElementById("fraction-keypad-container");
     const fractionKeypadCommaBtn = document.getElementById("fraction-keypad-comma-btn");
     const fractionKeypadSlashBtn = document.getElementById("fraction-keypad-slash-btn");
+    const fractionKeypadSpaceBtn = document.getElementById("fraction-keypad-space-btn");
     const mixedFractionContainer = document.getElementById("mixed-fraction-container");
     const choiceContainer = document.getElementById("choice-options-container");
     const signSequenceContainer = document.getElementById("sign-sequence-container");
@@ -1692,6 +1748,7 @@ function renderActiveTask() {
     const fractionCommonDenomContainer = document.getElementById("fraction-common-denom-container");
     if (fractionCommonDenomContainer) fractionCommonDenomContainer.classList.add("hidden");
     if (fractionKeypad) fractionKeypad.classList.add("hidden");
+    if (fractionKeypadSpaceBtn) fractionKeypadSpaceBtn.classList.remove("hidden");
     if (inputGroupContainer) inputGroupContainer.classList.remove("hidden");
     if (mathKeypad) mathKeypad.classList.add("hidden");
     if (signToggleBtn) signToggleBtn.classList.add("hidden");
@@ -1723,7 +1780,8 @@ function renderActiveTask() {
     const isSignSequence = (task.task_type === "sign_sequence") || (currentRoomCode === "math-6-brackets-signs");
     const isGoogleDocUrlTask = (task.task_type === "google_doc_url") || (currentRoomCode === "info-9-hyperlinks");
     const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (options && options.mode === "fraction_reduce_gcd");
-    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (task.task_type === "fraction_comparison_steps") || (options && options.mode === "fraction_common_denom_compare");
+    const isFractionAddSub = (currentRoomCode === "math-6-fraction-add-sub") || (task.task_type === "fraction_add_sub_steps") || (options && options.mode === "fraction_common_denom_add_sub");
+    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (task.task_type === "fraction_comparison_steps") || (options && options.mode === "fraction_common_denom_compare") || isFractionAddSub;
     const isPrimeFactor = (task.task_type === "prime_factorization") || (currentRoomCode === "math-6-prime-factorization") || isFractionReductionGCD || isFractionCommonDenom;
     const isNumberLinePoint = (task.task_type === "number_line_point");
     const isNumberLineRead = (task.task_type === "number_line_read");
@@ -1877,8 +1935,14 @@ function renderActiveTask() {
         if (signToggleBtn) signToggleBtn.classList.add("hidden");
         if (fractionKeypad) fractionKeypad.classList.remove("hidden");
         if (fractionKeypadCommaBtn) fractionKeypadCommaBtn.classList.remove("hidden");
-        if (fractionKeypadSlashBtn) fractionKeypadSlashBtn.classList.add("hidden");
+        if (fractionKeypadSlashBtn) fractionKeypadSlashBtn.classList.toggle("hidden", !isFractionAddSub);
+        if (fractionKeypadSpaceBtn) fractionKeypadSpaceBtn.classList.toggle("hidden", !isFractionAddSub);
         if (mathKeypad) mathKeypad.classList.add("hidden");
+
+        const compareStepContainer = document.getElementById("denom-compare-step-container");
+        const addSubStepContainer = document.getElementById("denom-add-sub-step-container");
+        if (compareStepContainer) compareStepContainer.classList.toggle("hidden", isFractionAddSub);
+        if (addSubStepContainer) addSubStepContainer.classList.toggle("hidden", !isFractionAddSub);
 
         const factorInstruction = document.getElementById("factorization-instruction");
         if (factorInstruction) {
@@ -1902,12 +1966,13 @@ function renderActiveTask() {
         const k1Den = document.getElementById("denom-k1-input-den");
         const k2Num = document.getElementById("denom-k2-input-num");
         const k2Den = document.getElementById("denom-k2-input-den");
+        const resultInput = document.getElementById("denom-add-sub-result-input");
 
         const rawAns = (task.last_answer || input.value || "").trim();
         let initLcm = "";
         let initK1 = "";
         let initK2 = "";
-        let initSign = "";
+        let initFinalValue = "";
         if (rawAns) {
             if (rawAns.includes(";")) {
                 const parts = rawAns.split(";");
@@ -1915,12 +1980,12 @@ function renderActiveTask() {
                     initLcm = parts[0].trim();
                     initK1 = parts[1].trim();
                     initK2 = parts[2].trim();
-                    initSign = parts[3].trim();
+                    initFinalValue = parts.slice(3).join(";").trim();
                 } else if (parts.length === 2) {
                     initLcm = parts[0].trim();
                 }
             } else if (["<", ">", "="].includes(rawAns)) {
-                initSign = rawAns;
+                initFinalValue = rawAns;
             } else {
                 initLcm = rawAns;
             }
@@ -1931,10 +1996,11 @@ function renderActiveTask() {
         if (k1Den) k1Den.value = (initK1 === "?") ? "" : initK1;
         if (k2Num) k2Num.value = (initK2 === "?") ? "" : initK2;
         if (k2Den) k2Den.value = (initK2 === "?") ? "" : initK2;
+        if (resultInput) resultInput.value = (isFractionAddSub && initFinalValue !== "?") ? initFinalValue : "";
 
-        selectedCommonDenomSign = (initSign === "?") ? "" : initSign;
-        selectCommonDenomSign(selectedCommonDenomSign);
-        setActiveCommonDenomField(initLcm ? (initK1 ? "k2" : "k1") : "lcm");
+        selectedCommonDenomSign = (!isFractionAddSub && initFinalValue !== "?") ? initFinalValue : "";
+        if (!isFractionAddSub) selectCommonDenomSign(selectedCommonDenomSign);
+        setActiveCommonDenomField(initLcm ? (initK1 ? (initK2 ? (isFractionAddSub ? "result" : "k2") : "k2") : "k1") : "lcm");
         updateFractionCommonDenomInputs();
         setupPrimeFactorizationState(task);
     } else if (isFractionReductionGCD) {
@@ -2216,7 +2282,7 @@ function renderPrimeFactorLadder() {
     const factorMap = currentFactorizationState.factorMap || {};
     const task = tasksList[currentTaskIndex];
     const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
-    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (task && (task.task_type === "fraction_comparison_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") : task.options.mode === "fraction_common_denom_compare"))));
+    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (currentRoomCode === "math-6-fraction-add-sub") || (task && (["fraction_comparison_steps", "fraction_add_sub_steps"].includes(task.task_type) || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") || task.options.includes("fraction_common_denom_add_sub") : ["fraction_common_denom_compare", "fraction_common_denom_add_sub"].includes(task.options.mode)))));
 
     // Render tabs if multiple numbers
     if (tabsContainer) {
@@ -2456,7 +2522,7 @@ async function addPrimeFactor(prime) {
             return c > 1;
         });
         const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
-        const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (task && (task.task_type === "fraction_comparison_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") : task.options.mode === "fraction_common_denom_compare"))));
+        const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (currentRoomCode === "math-6-fraction-add-sub") || (task && (["fraction_comparison_steps", "fraction_add_sub_steps"].includes(task.task_type) || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") || task.options.includes("fraction_common_denom_add_sub") : ["fraction_common_denom_compare", "fraction_common_denom_add_sub"].includes(task.options.mode)))));
 
         if (nextUnfinishedIdx !== -1) {
             currentFactorizationState.activeNumberIndex = nextUnfinishedIdx;
@@ -3028,7 +3094,8 @@ async function handleAnswerSubmit(e) {
         updateGcdReductionInputs();
     }
 
-    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || (task && (task.task_type === "fraction_comparison_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") : task.options.mode === "fraction_common_denom_compare"))));
+    const isFractionAddSub = (currentRoomCode === "math-6-fraction-add-sub") || (task && (task.task_type === "fraction_add_sub_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_add_sub") : task.options.mode === "fraction_common_denom_add_sub"))));
+    const isFractionCommonDenom = (currentRoomCode === "math-6-fraction-common-denom") || isFractionAddSub || (task && (task.task_type === "fraction_comparison_steps" || (task.options && (typeof task.options === "string" ? task.options.includes("fraction_common_denom_compare") : task.options.mode === "fraction_common_denom_compare"))));
     if (isFractionCommonDenom) {
         const lcmInput = document.getElementById("denom-lcm-input");
         const k1Input = document.getElementById("denom-k1-input-num");
@@ -3037,6 +3104,8 @@ async function handleAnswerSubmit(e) {
         const k1Val = k1Input ? k1Input.value.trim() : "";
         const k2Val = k2Input ? k2Input.value.trim() : "";
         const signVal = selectedCommonDenomSign;
+        const resultInput = document.getElementById("denom-add-sub-result-input");
+        const resultVal = resultInput ? resultInput.value.trim() : "";
 
         if (!lcmVal) {
             showFeedback(false, "Будь ласка, введіть спільний знаменник або множники НСК!", "Розкладіть знаменники та знайдіть їх НСК");
@@ -3046,7 +3115,11 @@ async function handleAnswerSubmit(e) {
             showFeedback(false, "Будь ласка, вкажіть додаткові множники до обох дробів!", "Поділіть спільний знаменник на знаменник кожного дробу");
             return;
         }
-        if (!signVal) {
+        if (isFractionAddSub && !resultVal) {
+            showFeedback(false, "Будь ласка, введіть результат додавання або віднімання!", "Запишіть скорочений дріб або мішане число, наприклад 5/12 чи 2 1/2");
+            return;
+        }
+        if (!isFractionAddSub && !signVal) {
             showFeedback(false, "Будь ласка, оберіть знак порівняння (<, >, =)!", "Порівняйте чисельники зведених дробів та оберіть потрібний знак");
             return;
         }

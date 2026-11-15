@@ -329,7 +329,8 @@ function formatSubmittedAnswerForTeacher(ans) {
     if (ans.includes(";")) {
         const parts = ans.split(";").map(p => p.trim());
         if (parts.length === 4) {
-            return `НСК: <strong>${parts[0]}</strong> | Дріб 1: <strong>·${parts[1]}</strong> | Дріб 2: <strong>·${parts[2]}</strong> | Знак: <strong class="text-amber-800 font-black">${parts[3]}</strong>`;
+            const finalLabel = ["<", ">", "="].includes(parts[3]) ? "Знак" : "Результат";
+            return `НСК: <strong>${parts[0]}</strong> | Дріб 1: <strong>·${parts[1]}</strong> | Дріб 2: <strong>·${parts[2]}</strong> | ${finalLabel}: <strong class="text-amber-800 font-black">${parts[3]}</strong>`;
         }
         if (parts.length === 2 && parts[1].includes("/")) {
             return `НСД: <strong>${parts[0]}</strong> | Скорочений дріб: <strong>${parts[1]}</strong>`;

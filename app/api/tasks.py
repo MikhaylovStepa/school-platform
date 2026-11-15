@@ -123,26 +123,38 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
                     if frac_matches and gcd_matches:
                         return True
 
-        # 1d. Check fraction common denominator & comparison steps (e.g. "12; 3; 2; >" or "2, 2, 3; 3; 2; >" or structured text)
+        # 1d. Check fraction common denominator & comparison/add-sub steps (e.g. "12; 3; 2; >" or "12; 3; 2; 1 7/12" or "2, 2, 3; 3; 2; 5/12")
         if len(sub_parts) == 4:
-            sub_lcm_str, sub_k1_str, sub_k2_str, sub_sign = sub_parts[0], sub_parts[1], sub_parts[2], sub_parts[3]
+            sub_lcm_str, sub_k1_str, sub_k2_str, sub_res_str = sub_parts[0], sub_parts[1], sub_parts[2], sub_parts[3]
             sub_lcm_nums = extract_signed_numbers(sub_lcm_str)
             sub_k1_nums = extract_signed_numbers(sub_k1_str)
             sub_k2_nums = extract_signed_numbers(sub_k2_str)
-            sub_sign_clean = re.sub(r'[^<>=]', '', sub_sign)
+            sub_sign_clean = re.sub(r'[^<>=]', '', sub_res_str)
+            sub_frac_val = parse_fraction_or_mixed(sub_res_str)
 
             for opt in options:
                 opt_norm = normalize_general_answer(opt)
                 opt_parts = [p.strip() for p in opt_norm.split(";") if p.strip()]
                 if len(opt_parts) == 4:
-                    opt_lcm_str, opt_k1_str, opt_k2_str, opt_sign = opt_parts[0], opt_parts[1], opt_parts[2], opt_parts[3]
+                    opt_lcm_str, opt_k1_str, opt_k2_str, opt_res_str = opt_parts[0], opt_parts[1], opt_parts[2], opt_parts[3]
                     opt_lcm_nums = extract_signed_numbers(opt_lcm_str)
                     opt_k1_nums = extract_signed_numbers(opt_k1_str)
                     opt_k2_nums = extract_signed_numbers(opt_k2_str)
-                    opt_sign_clean = re.sub(r'[^<>=]', '', opt_sign)
+                    opt_sign_clean = re.sub(r'[^<>=]', '', opt_res_str)
+                    opt_frac_val = parse_fraction_or_mixed(opt_res_str)
 
-                    # Check sign
-                    if sub_sign_clean != opt_sign_clean:
+                    # Check 4th element: either comparison sign or mathematical fraction/mixed value
+                    fourth_matches = False
+                    if opt_sign_clean:
+                        if sub_sign_clean == opt_sign_clean:
+                            fourth_matches = True
+                    elif opt_frac_val is not None and sub_frac_val is not None:
+                        if abs(sub_frac_val - opt_frac_val) < 1e-7:
+                            fourth_matches = True
+                    elif sub_res_str == opt_res_str:
+                        fourth_matches = True
+
+                    if not fourth_matches:
                         continue
 
                     # Check k1, k2
@@ -160,13 +172,21 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
                     if prod_sub_lcm == prod_opt_lcm or sorted(sub_lcm_nums) == sorted(opt_lcm_nums) or sub_lcm_str == opt_lcm_str:
                         return True
 
-    # 1e. Check structured log format: "НСК: 12 (2, 2, 3) | Дріб 1: *3 -> 3/12 | Дріб 2: *2 -> 2/12 | Знак: >"
-    m_struct = re.search(r'нск:\s*([0-9\s,\*]+).*?дріб\s*1:\s*\*?(\d+).*?дріб\s*2:\s*\*?(\d+).*?знак:\s*([<>=])', submitted, re.IGNORECASE)
+            # A four-part step answer must not fall through to the generic
+            # unordered-number matcher, which would accept swapped k1/k2.
+            return False
+
+    # 1e. Check structured log format:
+    # "НСК: 12 (2, 2, 3) | Дріб 1: *3 -> 3/12 | Дріб 2: *2 -> 2/12 | Знак: >"
+    # or "НСК: 12 (2, 2, 3) | Дріб 1: *3 -> 9/12 | Дріб 2: *2 -> 10/12 | Результат: 1 7/12"
+    m_struct = re.search(r'нск:\s*([0-9\s,\*]+).*?дріб\s*1:\s*\*?(\d+).*?дріб\s*2:\s*\*?(\d+).*?(?:знак:\s*([<>=])|результат:\s*([0-9\s/_\-\+]+))', submitted, re.IGNORECASE)
     if m_struct:
-        sub_lcm_raw, sub_k1, sub_k2, sub_sign = m_struct.group(1), m_struct.group(2), m_struct.group(3), m_struct.group(4)
+        sub_lcm_raw, sub_k1, sub_k2, sub_sign, sub_res = m_struct.group(1), m_struct.group(2), m_struct.group(3), m_struct.group(4), m_struct.group(5)
         sub_lcm_digits = [int(x) for x in re.findall(r'\d+', sub_lcm_raw)]
         sub_prod = 1
         for d in sub_lcm_digits: sub_prod *= d
+        sub_frac_val = parse_fraction_or_mixed(normalize_general_answer(sub_res)) if sub_res else None
+
         for opt in options:
             opt_norm = normalize_general_answer(opt)
             opt_parts = [p.strip() for p in opt_norm.split(";") if p.strip()]
@@ -175,8 +195,17 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
                 opt_k1_nums = [float(x) for x in re.findall(r'[-+]?\d+(?:\.\d+)?', opt_parts[1])]
                 opt_k2_nums = [float(x) for x in re.findall(r'[-+]?\d+(?:\.\d+)?', opt_parts[2])]
                 opt_sign_clean = re.sub(r'[^<>=]', '', opt_parts[3])
+                opt_frac_val = parse_fraction_or_mixed(opt_parts[3])
 
-                if sub_sign == opt_sign_clean:
+                fourth_matches = False
+                if sub_sign and opt_sign_clean and sub_sign == opt_sign_clean:
+                    fourth_matches = True
+                elif sub_frac_val is not None and opt_frac_val is not None and abs(sub_frac_val - opt_frac_val) < 1e-7:
+                    fourth_matches = True
+                elif sub_res and opt_parts[3] and normalize_general_answer(sub_res) == opt_parts[3]:
+                    fourth_matches = True
+
+                if fourth_matches:
                     if opt_k1_nums and int(sub_k1) == int(opt_k1_nums[0]) and opt_k2_nums and int(sub_k2) == int(opt_k2_nums[0]):
                         opt_prod = 1
                         for x in opt_lcm_nums: opt_prod *= x

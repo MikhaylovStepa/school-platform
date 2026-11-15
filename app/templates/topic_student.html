@@ -1599,8 +1599,8 @@
                         </div>
                     </div>
 
-                    <!-- Step 4: Fraction Comparison Buttons (<, >, =) -->
-                    <div class="p-4 sm:p-5 bg-amber-50/70 rounded-3xl border-2 border-amber-200">
+                    <!-- Step 4 for Comparison: Fraction Comparison Buttons (<, >, =) -->
+                    <div id="denom-compare-step-container" class="p-4 sm:p-5 bg-amber-50/70 rounded-3xl border-2 border-amber-200">
                         <div class="text-center mb-3">
                             <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wider">
                                 Крок 4: Порівняння дробів
@@ -1634,9 +1634,45 @@
                         </div>
                     </div>
 
+                    <!-- Step 4 for Addition/Subtraction: Expression & Result Input -->
+                    <div id="denom-add-sub-step-container" class="hidden p-4 sm:p-5 bg-amber-50/70 rounded-3xl border-2 border-amber-200">
+                        <div class="text-center mb-3">
+                            <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wider">
+                                Крок 4: Обчислення суми або різниці
+                            </span>
+                            <p class="text-xs text-slate-600 mt-1 font-medium">
+                                Обчисліть результат та запишіть його (наприклад <code class="font-bold text-amber-900 bg-amber-100/80 px-1.5 py-0.5 rounded">2 1/2</code> або <code class="font-bold text-amber-900 bg-amber-100/80 px-1.5 py-0.5 rounded">5/12</code>):
+                            </p>
+                        </div>
+
+                        <!-- Expression Display & Result Input -->
+                        <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3 my-2">
+                            <div id="denom-add-sub-frac1-display" class="font-mono font-black text-lg sm:text-xl text-slate-800 bg-white px-3 py-2 rounded-xl border-2 border-amber-200 shadow-sm min-w-[56px] text-center">
+                                ?
+                            </div>
+                            
+                            <span id="denom-add-sub-op-display" class="text-2xl font-black text-amber-900 px-1">+</span>
+
+                            <div id="denom-add-sub-frac2-display" class="font-mono font-black text-lg sm:text-xl text-slate-800 bg-white px-3 py-2 rounded-xl border-2 border-amber-200 shadow-sm min-w-[56px] text-center">
+                                ?
+                            </div>
+
+                            <span class="text-2xl font-black text-amber-900 px-1">=</span>
+
+                            <div class="relative min-w-[120px] max-w-[180px]">
+                                <input type="text" id="denom-add-sub-result-input" autocomplete="off"
+                                       placeholder="напр. 2 1/2"
+                                       oninput="updateFractionCommonDenomInputs()"
+                                       onfocus="setActiveCommonDenomField('result')"
+                                       onclick="setActiveCommonDenomField('result')"
+                                       class="w-full text-center text-lg sm:text-2xl font-black py-2 px-3 rounded-xl border-2 border-amber-300 focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20 outline-none transition tracking-wide bg-white text-slate-900">
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Live Final Answer Preview -->
                     <div id="denom-preview-summary" class="text-center text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 py-2.5 px-4 rounded-2xl border border-slate-200">
-                        Ваша відповідь: <span class="text-slate-400 font-normal">заповніть усі кроки (НСК, множники, знак)</span>
+                        Ваша відповідь: <span class="text-slate-400 font-normal">заповніть усі кроки (НСК, множники, результат)</span>
                     </div>
                 </div>
 
@@ -1657,8 +1693,9 @@
                     <button type="button" onclick="fractionKeypadPress('9')" class="keypad-btn">9</button>
                     <button type="button" onclick="fractionKeypadClear()" class="keypad-btn text-rose-700 bg-rose-50 font-bold" title="Очистити">C</button>
                     
-                    <button type="button" onclick="fractionKeypadPress('0')" class="keypad-btn col-span-2">0</button>
-                    <button type="button" onclick="fractionKeypadPress(',')" id="fraction-keypad-comma-btn" class="keypad-btn col-span-2 font-bold text-slate-700 bg-slate-100" title="Кома для десяткових дробів">,</button>
+                    <button type="button" onclick="fractionKeypadPress('0')" class="keypad-btn">0</button>
+                    <button type="button" onclick="fractionKeypadPress(' ')" id="fraction-keypad-space-btn" class="keypad-btn col-span-2 font-bold text-slate-700 bg-slate-100 text-xs sm:text-sm" title="Пробіл для мішаних чисел">Пробіл</button>
+                    <button type="button" onclick="fractionKeypadPress(',')" id="fraction-keypad-comma-btn" class="keypad-btn font-bold text-slate-700 bg-slate-100" title="Кома для десяткових дробів">,</button>
                 </div>
 
                 <!-- Touch Friendly Math Keypad for Mobile -->
@@ -1721,5 +1758,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/student.js?v=20261115_2"></script>
+<script src="/static/js/student.js?v=20261115_3"></script>
 {% endblock %}
