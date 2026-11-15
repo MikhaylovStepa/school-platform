@@ -324,6 +324,20 @@ function filterStudents() {
     renderDashboard();
 }
 
+function formatSubmittedAnswerForTeacher(ans) {
+    if (!ans) return "";
+    if (ans.includes(";")) {
+        const parts = ans.split(";").map(p => p.trim());
+        if (parts.length === 4) {
+            return `НСК: <strong>${parts[0]}</strong> | Дріб 1: <strong>·${parts[1]}</strong> | Дріб 2: <strong>·${parts[2]}</strong> | Знак: <strong class="text-amber-800 font-black">${parts[3]}</strong>`;
+        }
+        if (parts.length === 2 && parts[1].includes("/")) {
+            return `НСД: <strong>${parts[0]}</strong> | Скорочений дріб: <strong>${parts[1]}</strong>`;
+        }
+    }
+    return `"${ans}"`;
+}
+
 function openStudentModal(userId) {
     if (!dashboardData) return;
     const student = dashboardData.students.find(s => s.user_id === userId);
@@ -374,7 +388,7 @@ function openStudentModal(userId) {
                 const rowClass = isFactorErr ? "bg-rose-50/80 p-2 rounded-xl border border-rose-200 text-rose-900" : "";
                 historyHtml += `
                     <div class="flex items-center justify-between text-[11px] ${rowClass}">
-                        <span>Спроба #${h.attempt_number}: ${isFactorErr ? '⚠️ ' : ''}введено <strong>"${h.submitted_answer}"</strong> (<span class="font-bold ${badgeColor} px-1.5 py-0.5 rounded">${mark}</span>)</span>
+                        <span>Спроба #${h.attempt_number}: ${isFactorErr ? '⚠️ ' : ''}введено ${formatSubmittedAnswerForTeacher(h.submitted_answer)} (<span class="font-bold ${badgeColor} px-1.5 py-0.5 rounded">${mark}</span>)</span>
                         <span class="text-slate-400 font-mono">${h.created_at}</span>
                     </div>
                 `;

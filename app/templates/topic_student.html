@@ -1486,6 +1486,160 @@
                     </div>
                 </div>
 
+                <!-- Fraction Common Denominator & Comparison 4-Step Interactive Workbench -->
+                <div id="fraction-common-denom-container" class="hidden space-y-6 max-w-2xl mx-auto">
+                    <!-- Step 1: Prime Factorization & LCM Input -->
+                    <div class="p-4 sm:p-5 bg-indigo-50/70 rounded-3xl border-2 border-indigo-200">
+                        <div class="text-center mb-3">
+                            <span class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold uppercase tracking-wider">
+                                Крок 1: Розкладання знаменників та НСК
+                            </span>
+                            <p class="text-xs text-slate-600 mt-1 font-medium">
+                                Розкладіть обидва знаменники у схемі вище та знайдіть їх НСК (спільний знаменник):
+                            </p>
+                        </div>
+
+                        <div class="space-y-2 mt-2">
+                            <label for="denom-lcm-input" class="block text-xs font-bold uppercase tracking-wider text-indigo-900 text-center">
+                                Введіть прості множники НСК або значення НСК:
+                            </label>
+                            <div class="relative flex items-center max-w-md mx-auto">
+                                <input type="text" id="denom-lcm-input" autocomplete="off"
+                                       placeholder="напр. 2, 2, 3 або 12"
+                                       oninput="updateFractionCommonDenomInputs()"
+                                       onfocus="setActiveCommonDenomField('lcm')"
+                                       onclick="setActiveCommonDenomField('lcm')"
+                                       class="w-full text-center text-lg sm:text-2xl font-black py-2.5 px-4 rounded-xl border-2 border-indigo-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20 outline-none transition tracking-wide bg-white">
+                            </div>
+                            <div id="denom-lcm-preview" class="hidden text-center text-xs sm:text-sm font-semibold text-indigo-900 bg-white/90 py-1.5 px-3 rounded-xl border border-indigo-200 shadow-sm max-w-md mx-auto">
+                                <!-- Computed dynamically via JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Steps 2 & 3: Additional Multipliers & Fractions Expansion -->
+                    <div class="p-4 sm:p-5 bg-emerald-50/70 rounded-3xl border-2 border-emerald-200">
+                        <div class="text-center mb-4">
+                            <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold uppercase tracking-wider">
+                                Кроки 2 та 3: Додаткові множники та зведення дробів
+                            </span>
+                            <p class="text-xs text-slate-600 mt-1 font-medium">
+                                Вкажіть додатковий множник до кожного дробу (чисельник і знаменник множаться на однакове число):
+                            </p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Fraction 1 Expansion Card -->
+                            <div class="bg-white p-3.5 sm:p-4 rounded-2xl border-2 border-emerald-200 shadow-sm text-center">
+                                <span class="text-xs font-bold text-slate-500 uppercase">Перший дріб</span>
+                                <div class="flex items-center justify-center gap-2 my-3">
+                                    <div class="flex flex-col items-center font-mono font-bold text-base sm:text-lg">
+                                        <div class="flex items-center gap-1 pb-1">
+                                            <span id="denom-frac1-num-display" class="text-slate-900 font-black">?</span>
+                                            <span class="text-slate-400">·</span>
+                                            <input type="text" id="denom-k1-input-num" maxlength="3" autocomplete="off"
+                                                   placeholder="?" oninput="syncK1Input(this.value)"
+                                                   onfocus="setActiveCommonDenomField('k1')"
+                                                   onclick="setActiveCommonDenomField('k1')"
+                                                   class="w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-300 focus:border-emerald-600 outline-none text-emerald-800 bg-emerald-50">
+                                        </div>
+                                        <div class="w-full h-0.5 bg-slate-800"></div>
+                                        <div class="flex items-center gap-1 pt-1">
+                                            <span id="denom-frac1-den-display" class="text-slate-900 font-black">?</span>
+                                            <span class="text-slate-400">·</span>
+                                            <input type="text" id="denom-k1-input-den" maxlength="3" autocomplete="off"
+                                                   placeholder="?" oninput="syncK1Input(this.value)"
+                                                   onfocus="setActiveCommonDenomField('k1')"
+                                                   onclick="setActiveCommonDenomField('k1')"
+                                                   class="w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-300 focus:border-emerald-600 outline-none text-emerald-800 bg-emerald-50">
+                                        </div>
+                                    </div>
+                                    <span class="text-xl font-bold text-slate-400">=</span>
+                                    <div class="flex flex-col items-center font-mono font-bold text-base sm:text-lg min-w-[48px]">
+                                        <span id="denom-frac1-res-num" class="text-emerald-700 font-black">?</span>
+                                        <div class="w-full h-0.5 bg-slate-800"></div>
+                                        <span id="denom-frac1-res-den" class="text-emerald-700 font-black">?</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Fraction 2 Expansion Card -->
+                            <div class="bg-white p-3.5 sm:p-4 rounded-2xl border-2 border-emerald-200 shadow-sm text-center">
+                                <span class="text-xs font-bold text-slate-500 uppercase">Другий дріб</span>
+                                <div class="flex items-center justify-center gap-2 my-3">
+                                    <div class="flex flex-col items-center font-mono font-bold text-base sm:text-lg">
+                                        <div class="flex items-center gap-1 pb-1">
+                                            <span id="denom-frac2-num-display" class="text-slate-900 font-black">?</span>
+                                            <span class="text-slate-400">·</span>
+                                            <input type="text" id="denom-k2-input-num" maxlength="3" autocomplete="off"
+                                                   placeholder="?" oninput="syncK2Input(this.value)"
+                                                   onfocus="setActiveCommonDenomField('k2')"
+                                                   onclick="setActiveCommonDenomField('k2')"
+                                                   class="w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-300 focus:border-emerald-600 outline-none text-emerald-800 bg-emerald-50">
+                                        </div>
+                                        <div class="w-full h-0.5 bg-slate-800"></div>
+                                        <div class="flex items-center gap-1 pt-1">
+                                            <span id="denom-frac2-den-display" class="text-slate-900 font-black">?</span>
+                                            <span class="text-slate-400">·</span>
+                                            <input type="text" id="denom-k2-input-den" maxlength="3" autocomplete="off"
+                                                   placeholder="?" oninput="syncK2Input(this.value)"
+                                                   onfocus="setActiveCommonDenomField('k2')"
+                                                   onclick="setActiveCommonDenomField('k2')"
+                                                   class="w-10 sm:w-12 text-center font-black py-1 rounded-lg border-2 border-emerald-300 focus:border-emerald-600 outline-none text-emerald-800 bg-emerald-50">
+                                        </div>
+                                    </div>
+                                    <span class="text-xl font-bold text-slate-400">=</span>
+                                    <div class="flex flex-col items-center font-mono font-bold text-base sm:text-lg min-w-[48px]">
+                                        <span id="denom-frac2-res-num" class="text-emerald-700 font-black">?</span>
+                                        <div class="w-full h-0.5 bg-slate-800"></div>
+                                        <span id="denom-frac2-res-den" class="text-emerald-700 font-black">?</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 4: Fraction Comparison Buttons (<, >, =) -->
+                    <div class="p-4 sm:p-5 bg-amber-50/70 rounded-3xl border-2 border-amber-200">
+                        <div class="text-center mb-3">
+                            <span class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wider">
+                                Крок 4: Порівняння дробів
+                            </span>
+                            <p class="text-xs text-slate-600 mt-1 font-medium">
+                                Оберіть знак для порівняння зведених дробів:
+                            </p>
+                        </div>
+
+                        <!-- Comparison Display & Sign Selection Buttons -->
+                        <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 my-2">
+                            <div id="denom-compare-frac1-display" class="font-mono font-black text-lg sm:text-xl text-slate-800 bg-white px-3 py-2 rounded-xl border-2 border-amber-200 shadow-sm min-w-[64px] text-center">
+                                ?
+                            </div>
+                            
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="selectCommonDenomSign('<')" id="denom-sign-lt-btn" class="w-12 sm:w-14 h-12 sm:h-14 rounded-2xl bg-white hover:bg-amber-100 active:scale-95 border-2 border-amber-300 font-black text-2xl text-amber-900 transition flex items-center justify-center shadow-sm">
+                                    &lt;
+                                </button>
+                                <button type="button" onclick="selectCommonDenomSign('>')" id="denom-sign-gt-btn" class="w-12 sm:w-14 h-12 sm:h-14 rounded-2xl bg-white hover:bg-amber-100 active:scale-95 border-2 border-amber-300 font-black text-2xl text-amber-900 transition flex items-center justify-center shadow-sm">
+                                    &gt;
+                                </button>
+                                <button type="button" onclick="selectCommonDenomSign('=')" id="denom-sign-eq-btn" class="w-12 sm:w-14 h-12 sm:h-14 rounded-2xl bg-white hover:bg-amber-100 active:scale-95 border-2 border-amber-300 font-black text-2xl text-amber-900 transition flex items-center justify-center shadow-sm">
+                                    =
+                                </button>
+                            </div>
+
+                            <div id="denom-compare-frac2-display" class="font-mono font-black text-lg sm:text-xl text-slate-800 bg-white px-3 py-2 rounded-xl border-2 border-amber-200 shadow-sm min-w-[64px] text-center">
+                                ?
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live Final Answer Preview -->
+                    <div id="denom-preview-summary" class="text-center text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 py-2.5 px-4 rounded-2xl border border-slate-200">
+                        Ваша відповідь: <span class="text-slate-400 font-normal">заповніть усі кроки (НСК, множники, знак)</span>
+                    </div>
+                </div>
+
                 <!-- Fraction & Math Virtual Keypad (Always on-screen for fraction/decimal tasks, no mobile keyboard pop-up) -->
                 <div id="fraction-keypad-container" class="hidden grid grid-cols-4 gap-2 pt-2">
                     <button type="button" onclick="fractionKeypadPress('1')" class="keypad-btn">1</button>
@@ -1567,5 +1721,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/student.js"></script>
+<script src="/static/js/student.js?v=20261115_2"></script>
 {% endblock %}

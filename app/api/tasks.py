@@ -122,6 +122,66 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
                         
                     if frac_matches and gcd_matches:
                         return True
+
+        # 1d. Check fraction common denominator & comparison steps (e.g. "12; 3; 2; >" or "2, 2, 3; 3; 2; >" or structured text)
+        if len(sub_parts) == 4:
+            sub_lcm_str, sub_k1_str, sub_k2_str, sub_sign = sub_parts[0], sub_parts[1], sub_parts[2], sub_parts[3]
+            sub_lcm_nums = extract_signed_numbers(sub_lcm_str)
+            sub_k1_nums = extract_signed_numbers(sub_k1_str)
+            sub_k2_nums = extract_signed_numbers(sub_k2_str)
+            sub_sign_clean = re.sub(r'[^<>=]', '', sub_sign)
+
+            for opt in options:
+                opt_norm = normalize_general_answer(opt)
+                opt_parts = [p.strip() for p in opt_norm.split(";") if p.strip()]
+                if len(opt_parts) == 4:
+                    opt_lcm_str, opt_k1_str, opt_k2_str, opt_sign = opt_parts[0], opt_parts[1], opt_parts[2], opt_parts[3]
+                    opt_lcm_nums = extract_signed_numbers(opt_lcm_str)
+                    opt_k1_nums = extract_signed_numbers(opt_k1_str)
+                    opt_k2_nums = extract_signed_numbers(opt_k2_str)
+                    opt_sign_clean = re.sub(r'[^<>=]', '', opt_sign)
+
+                    # Check sign
+                    if sub_sign_clean != opt_sign_clean:
+                        continue
+
+                    # Check k1, k2
+                    if not (sub_k1_nums and opt_k1_nums and sub_k1_nums[0] == opt_k1_nums[0]):
+                        continue
+                    if not (sub_k2_nums and opt_k2_nums and sub_k2_nums[0] == opt_k2_nums[0]):
+                        continue
+
+                    # Check LCM value or product
+                    prod_sub_lcm = 1
+                    for x in sub_lcm_nums: prod_sub_lcm *= x
+                    prod_opt_lcm = 1
+                    for x in opt_lcm_nums: prod_opt_lcm *= x
+
+                    if prod_sub_lcm == prod_opt_lcm or sorted(sub_lcm_nums) == sorted(opt_lcm_nums) or sub_lcm_str == opt_lcm_str:
+                        return True
+
+    # 1e. Check structured log format: "НСК: 12 (2, 2, 3) | Дріб 1: *3 -> 3/12 | Дріб 2: *2 -> 2/12 | Знак: >"
+    m_struct = re.search(r'нск:\s*([0-9\s,\*]+).*?дріб\s*1:\s*\*?(\d+).*?дріб\s*2:\s*\*?(\d+).*?знак:\s*([<>=])', submitted, re.IGNORECASE)
+    if m_struct:
+        sub_lcm_raw, sub_k1, sub_k2, sub_sign = m_struct.group(1), m_struct.group(2), m_struct.group(3), m_struct.group(4)
+        sub_lcm_digits = [int(x) for x in re.findall(r'\d+', sub_lcm_raw)]
+        sub_prod = 1
+        for d in sub_lcm_digits: sub_prod *= d
+        for opt in options:
+            opt_norm = normalize_general_answer(opt)
+            opt_parts = [p.strip() for p in opt_norm.split(";") if p.strip()]
+            if len(opt_parts) == 4:
+                opt_lcm_nums = [float(x) for x in re.findall(r'[-+]?\d+(?:\.\d+)?', opt_parts[0])]
+                opt_k1_nums = [float(x) for x in re.findall(r'[-+]?\d+(?:\.\d+)?', opt_parts[1])]
+                opt_k2_nums = [float(x) for x in re.findall(r'[-+]?\d+(?:\.\d+)?', opt_parts[2])]
+                opt_sign_clean = re.sub(r'[^<>=]', '', opt_parts[3])
+
+                if sub_sign == opt_sign_clean:
+                    if opt_k1_nums and int(sub_k1) == int(opt_k1_nums[0]) and opt_k2_nums and int(sub_k2) == int(opt_k2_nums[0]):
+                        opt_prod = 1
+                        for x in opt_lcm_nums: opt_prod *= x
+                        if sub_prod == opt_prod or (sub_lcm_digits and sub_lcm_digits[0] == opt_prod):
+                            return True
             
     # 2. Check multi-choice list match (e.g. "A, C" vs "C, A" vs "AC")
     sub_letters = sorted(re.findall(r'[a-z]', norm_sub))
@@ -135,16 +195,23 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
         return [float(x) for x in re.findall(r'[-+]?\d+(?:\.\d+)?', text)]
 
     sub_signed = extract_signed_numbers(norm_sub)
-    for opt in options:
-        opt_signed = extract_signed_numbers(normalize_general_answer(opt))
-        if sub_signed and opt_signed and len(sub_signed) > 1 and len(opt_signed) > 1:
-            if sorted(sub_signed) == sorted(opt_signed):
-                return True
-        if sub_signed and opt_signed and set(sub_signed) == set(opt_signed):
-            if sorted(sub_signed) == sorted(opt_signed):
-                return True
-            if len(set(opt_signed)) == 1 and len(set(sub_signed)) == 1:
-                return True
+    sub_has_sign = any(c in norm_sub for c in "<>=")
+    if not sub_has_sign:
+        for opt in options:
+            opt_norm = normalize_general_answer(opt)
+            opt_has_sign = any(c in opt_norm for c in "<>=")
+            if opt_has_sign:
+                continue
+
+            opt_signed = extract_signed_numbers(opt_norm)
+            if sub_signed and opt_signed and len(sub_signed) > 1 and len(opt_signed) > 1:
+                if sorted(sub_signed) == sorted(opt_signed):
+                    return True
+            if sub_signed and opt_signed and set(sub_signed) == set(opt_signed):
+                if sorted(sub_signed) == sorted(opt_signed):
+                    return True
+                if len(set(opt_signed)) == 1 and len(set(sub_signed)) == 1:
+                    return True
 
     # 4. Check algebraic equivalents (e.g. "0a" matches "0", "1x" matches "x", "-1x" matches "-x")
     zero_aliases = {"0", "0a", "0b", "0c", "0x", "0y", "0m", "0k", "0n", "0p", "0t", "0z"}

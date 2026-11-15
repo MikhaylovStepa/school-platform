@@ -38,7 +38,7 @@ class TestSchoolPlatform(unittest.TestCase):
         
         math = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
         self.assertIsNotNone(math)
-        self.assertEqual(len(math["topics"]), 29)
+        self.assertEqual(len(math["topics"]), 30)
 
         expected_room_codes = {
             "math-6-add", "math-6-add-2", "math-6-add-3",
@@ -53,7 +53,8 @@ class TestSchoolPlatform(unittest.TestCase):
             "math-6-control-1", "math-6-control-2",
             "math-6-fractions-sr1", "math-6-fractions-sr2",
             "math-6-fractions-sr3", "math-6-fractions-add-sub",
-            "math-6-fractions-prop", "math-6-fraction-reduction"
+            "math-6-fractions-prop", "math-6-fraction-reduction",
+            "math-6-fraction-common-denom"
         }
         actual_room_codes = {t["room_code"] for t in math["topics"]}
         self.assertTrue(expected_room_codes.issubset(actual_room_codes))
@@ -71,6 +72,8 @@ class TestSchoolPlatform(unittest.TestCase):
                 self.assertEqual(topic["tasks_count"], 25)
             elif topic["room_code"] == "math-6-fractions-prop":
                 self.assertEqual(topic["tasks_count"], 30)
+            elif topic["room_code"] == "math-6-fraction-common-denom":
+                self.assertEqual(topic["tasks_count"], 10)
             else:
                 self.assertEqual(topic["tasks_count"], 20)
 
@@ -1988,6 +1991,100 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertIn("toggleArchiveSection", hierarchy_html)
         self.assertIn("Архівна тема", hierarchy_html)
         self.assertIn("Показати архівні завдання", hierarchy_html)
+
+    def test_29_math_6_fraction_common_denominator_classroom(self):
+        # 1. Verify Topic in Hierarchy
+        hierarchy = self.client.get("/api/hierarchy")
+        self.assertEqual(hierarchy.status_code, 200)
+        grades = hierarchy.json()["grades"]
+        grade6 = next((g for g in grades if g["slug"] == "grade-6"), None)
+        self.assertIsNotNone(grade6)
+        math_subj = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
+        self.assertIsNotNone(math_subj)
+
+        topic = next((t for t in math_subj["topics"] if t["room_code"] == "math-6-fraction-common-denom"), None)
+        self.assertIsNotNone(topic)
+        self.assertEqual(topic["tasks_count"], 10)
+        self.assertFalse(topic["is_archived"])
+
+        # 2. Verify Student session & tasks
+        device_id = f"test-dev-{uuid.uuid4()}"
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 6 класу (Зведення дробів)",
+            "device_id": device_id,
+            "grade_level": 6,
+            "class_letter": "А"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        tasks_resp = self.client.get(f"/api/tasks/topic/math-6-fraction-common-denom?user_id={user_id}")
+        self.assertEqual(tasks_resp.status_code, 200)
+        tasks = tasks_resp.json()["tasks"]
+        self.assertEqual(len(tasks), 10)
+
+        # 3. Test wrong factor report for task 1 (12 vs 5 error)
+        task1 = tasks[0]
+        err_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task1["id"],
+            "submitted_answer": "Невірний множник: 5 для числа 4 (не ділиться націло)",
+            "room_code": "math-6-fraction-common-denom"
+        })
+        self.assertEqual(err_resp.status_code, 200)
+        self.assertFalse(err_resp.json()["is_correct"])
+
+        # 4. Test wrong sign or wrong multipliers
+        bad_sign_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task1["id"],
+            "submitted_answer": "12; 3; 2; <",  # wrong sign (< instead of >)
+            "room_code": "math-6-fraction-common-denom"
+        })
+        self.assertEqual(bad_sign_resp.status_code, 200)
+        self.assertFalse(bad_sign_resp.json()["is_correct"])
+
+        bad_mult_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task1["id"],
+            "submitted_answer": "12; 2; 3; >",  # swapped multipliers
+            "room_code": "math-6-fraction-common-denom"
+        })
+        self.assertEqual(bad_mult_resp.status_code, 200)
+        self.assertFalse(bad_mult_resp.json()["is_correct"])
+
+        # 5. Solve all 10 tasks with various valid formats (semicolon numbers, factor list, structured)
+        answers = [
+            "12; 3; 2; >",                                                              # 1. 1/4 vs 1/6 (LCM=12, *3 vs *2) -> 3/12 > 2/12
+            "2, 5; 2; 1; >",                                                            # 2. 2/5 vs 3/10 (LCM factors: 2, 5, *2 vs *1) -> 4/10 > 3/10
+            "2*2*2*3; 3; 2; <",                                                         # 3. 3/8 vs 5/12 (LCM=24, *3 vs *2) -> 9/24 < 10/24
+            "НСК: 36 (2, 2, 3, 3) | Дріб 1: *3 -> 15/36 | Дріб 2: *2 -> 14/36 | Знак: >", # 4. 5/12 vs 7/18 (LCM=36, *3 vs *2) -> 15/36 > 14/36
+            "60; 4; 3; <",                                                              # 5. 4/15 vs 7/20 (LCM=60, *4 vs *3) -> 16/60 < 21/60
+            "42; 3; 2; <",                                                              # 6. 5/14 vs 8/21 (LCM=42, *3 vs *2) -> 15/42 < 16/42
+            "48; 3; 2; <",                                                              # 7. 7/16 vs 11/24 (LCM=48, *3 vs *2) -> 21/48 < 22/48
+            "72; 4; 3; <",                                                              # 8. 5/18 vs 7/24 (LCM=72, *4 vs *3) -> 20/72 < 21/72
+            "60; 3; 2; >",                                                              # 9. 9/20 vs 13/30 (LCM=60, *3 vs *2) -> 27/60 > 26/60
+            "72; 3; 2; <"                                                               # 10. 11/24 vs 17/36 (LCM=72, *3 vs *2) -> 33/72 < 34/72
+        ]
+
+        for idx, task in enumerate(tasks):
+            sub_resp = self.client.post("/api/tasks/submit", json={
+                "user_id": user_id,
+                "task_id": task["id"],
+                "submitted_answer": answers[idx],
+                "room_code": "math-6-fraction-common-denom"
+            })
+            self.assertEqual(sub_resp.status_code, 200)
+            self.assertTrue(sub_resp.json()["is_correct"], f"Task {idx+1} failed with {answers[idx]}: {sub_resp.json()}")
+
+        # 6. Verify teacher dashboard
+        dash_resp = self.client.get("/api/teacher/rooms/math-6-fraction-common-denom/dashboard")
+        self.assertEqual(dash_resp.status_code, 200)
+        dash_data = dash_resp.json()
+        student_entry = next((s for s in dash_data["students"] if s["user_id"] == user_id), None)
+        self.assertIsNotNone(student_entry)
+        self.assertEqual(student_entry["solved_count"], 10)
+        self.assertEqual(student_entry["total_tasks"], 10)
 
 if __name__ == "__main__":
     unittest.main()
