@@ -1909,6 +1909,8 @@ function renderActiveTask() {
     if (inputGroupContainer) inputGroupContainer.classList.remove("hidden");
     if (mathKeypad) mathKeypad.classList.add("hidden");
     if (signToggleBtn) signToggleBtn.classList.add("hidden");
+    const defaultAnswerLabel = document.getElementById("answer-input-label");
+    if (defaultAnswerLabel) defaultAnswerLabel.textContent = "Введіть вашу відповідь:";
     input.readOnly = false;
     input.removeAttribute("inputmode");
 
@@ -1944,6 +1946,8 @@ function renderActiveTask() {
     const isNumberLineRead = (task.task_type === "number_line_read");
     const isNumberLineMidpoint = (task.task_type === "number_line_midpoint");
     const isCoordinatePlaneRect = (task.task_type === "coordinate_plane_rect");
+    const isCoordinatePlaneRead = (task.task_type === "coordinate_plane_read");
+    const isCoordinatePlanePoint = (task.task_type === "coordinate_plane_point");
     const isMixedFraction = (task.task_type === "mixed_fraction");
     const isFractionInput = ((task.task_type === "fraction_input") || (currentRoomCode === "math-6-fractions-sr1" && task.task_order >= 1 && task.task_order <= 5) || (currentRoomCode === "math-6-fraction-reduction" && task.task_order <= 10)) && !isFractionReductionGCD;
     const isDecimalInput = (task.task_type === "decimal_input") || (currentRoomCode === "math-6-fractions-sr3" && task.task_order >= 1 && task.task_order <= 10);
@@ -2067,7 +2071,14 @@ function renderActiveTask() {
     } else if (isCoordinatePlaneRect) {
         if (coordinatePlaneContainer) coordinatePlaneContainer.classList.remove("hidden");
         if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
-        setupCoordinatePlaneWidget(task);
+        setupCoordinatePlaneWidget(task, "rect");
+    } else if (isCoordinatePlaneRead || isCoordinatePlanePoint) {
+        if (coordinatePlaneContainer) coordinatePlaneContainer.classList.remove("hidden");
+        if (inputGroupContainer) inputGroupContainer.classList.toggle("hidden", isCoordinatePlanePoint);
+        const inputLabel = document.getElementById("answer-input-label");
+        if (inputLabel) inputLabel.textContent = "Введи координати у форматі x; y:";
+        input.placeholder = "наприклад, 2; -1";
+        setupCoordinatePlaneWidget(task, isCoordinatePlaneRead ? "read" : "point");
     } else if (isSignSequence) {
         if (inputGroupContainer) inputGroupContainer.classList.remove("hidden");
         if (signSequenceContainer) signSequenceContainer.classList.remove("hidden");
@@ -2783,12 +2794,16 @@ let currentNumberLineState = {
 };
 
 let currentCoordinatePlaneState = {
+    mode: "rect",
     targetVertices: [
         { name: "A", x: -3, y: -2 },
         { name: "B", x: 3, y: -2 },
         { name: "C", x: 3, y: 2 },
         { name: "D", x: -3, y: 2 }
     ],
+    targetPoint: null,
+    displayPoint: null,
+    selectedPoint: null,
     points: [],
     perimeter: "",
     area: ""
@@ -2964,7 +2979,7 @@ function handleNumberLineClick(coord) {
     renderNumberLineSvg();
 }
 
-function setupCoordinatePlaneWidget(task) {
+function setupCoordinatePlaneWidget(task, mode = "rect") {
     let opts = null;
     if (task.options) {
         try {
@@ -2974,6 +2989,11 @@ function setupCoordinatePlaneWidget(task) {
         }
     }
     opts = opts || {};
+    const point = opts.point || {name: "A", x: 1, y: 1};
+    currentCoordinatePlaneState.mode = mode;
+    currentCoordinatePlaneState.targetPoint = point;
+    currentCoordinatePlaneState.displayPoint = null;
+    currentCoordinatePlaneState.selectedPoint = null;
 
     currentCoordinatePlaneState.targetVertices = opts.vertices || [
         { name: "A", x: -3, y: -2 },
@@ -2988,10 +3008,53 @@ function setupCoordinatePlaneWidget(task) {
 
     const pInput = document.getElementById("rect-perimeter-input");
     const sInput = document.getElementById("rect-area-input");
+    const rectControls = document.getElementById("coordinate-plane-rect-controls");
+    const rectInputs = document.getElementById("coordinate-plane-rect-inputs");
+    const title = document.getElementById("coordinate-plane-title");
+    const instruction = document.getElementById("coordinate-plane-instruction");
+    const pointBadge = document.getElementById("coordinate-plane-point-badge");
+    const resetButton = document.getElementById("coordinate-plane-reset-button");
+
+    if (rectControls) rectControls.classList.toggle("hidden", mode !== "rect");
+    if (rectInputs) rectInputs.classList.toggle("hidden", mode !== "rect");
+    if (pointBadge) pointBadge.classList.toggle("hidden", mode === "rect");
+    if (resetButton) resetButton.classList.toggle("hidden", mode === "read");
+    if (resetButton) {
+        resetButton.innerHTML = mode === "point"
+            ? `<i class="fa-solid fa-rotate-left"></i> Очистити точку`
+            : `<i class="fa-solid fa-rotate-left"></i> Очистити точки`;
+    }
+
+    if (mode === "read") {
+        if (title) title.textContent = "Знайди координати точки";
+        if (instruction) instruction.textContent = "Подивись, де розташована точка, і введи спочатку координату x, потім координату y:";
+        currentCoordinatePlaneState.displayPoint = { ...point, color: "#e11d48" };
+        currentCoordinatePlaneState.points = [];
+        if (pointBadge) pointBadge.textContent = `Точка ${point.name}`;
+    } else if (mode === "point") {
+        if (title) title.textContent = "Познач точку на координатній площині";
+        if (instruction) instruction.textContent = `Натисни на перетин ліній сітки, щоб поставити точку ${point.name} у заданому місці:`;
+        if (pointBadge) pointBadge.textContent = `Потрібно поставити ${point.name}(${point.x}; ${point.y})`;
+        const answerInput = document.getElementById("answer-input");
+        const rawAnswer = (task.last_answer || "").trim();
+        const match = rawAnswer.match(/^(-?\d+)\s*;\s*(-?\d+)$/);
+        if (match) {
+            currentCoordinatePlaneState.selectedPoint = { x: Number(match[1]), y: Number(match[2]), name: point.name };
+            currentCoordinatePlaneState.points = [currentCoordinatePlaneState.selectedPoint];
+            if (answerInput) answerInput.value = rawAnswer;
+        } else {
+            currentCoordinatePlaneState.points = [];
+            if (answerInput) answerInput.value = "";
+        }
+    } else {
+        if (title) title.textContent = "Координатна площина";
+        if (instruction) instruction.textContent = "Поставте 4 вершини прямокутника на координатній площині, натискаючи на перетини ліній сітки:";
+        if (pointBadge) pointBadge.textContent = "";
+    }
 
     // Restore answers if available
     const rawAns = task.last_answer || "";
-    if (rawAns) {
+    if (mode === "rect" && rawAns) {
         const pMatch = rawAns.match(/P[=:\s]*(\d+)/i) || rawAns.match(/^(\d+)[\s,;]+(\d+)/);
         const sMatch = rawAns.match(/S[=:\s]*(\d+)/i);
         if (pMatch && sMatch) {
@@ -3001,7 +3064,7 @@ function setupCoordinatePlaneWidget(task) {
             if (pInput) pInput.value = pMatch[1];
             if (sInput) sInput.value = pMatch[2];
         }
-    } else {
+    } else if (mode === "rect") {
         if (pInput) pInput.value = "";
         if (sInput) sInput.value = "";
     }
@@ -3081,20 +3144,42 @@ function renderCoordinatePlaneSvg() {
         `;
     }
 
+    const displayPoint = currentCoordinatePlaneState.displayPoint;
+    if (displayPoint) {
+        const px = toSvgX(displayPoint.x);
+        const py = toSvgY(displayPoint.y);
+        svgHtml += `
+            <circle cx="${px}" cy="${py}" r="12" fill="#e11d48" fill-opacity="0.22" />
+            <circle cx="${px}" cy="${py}" r="7" fill="#e11d48" stroke="#ffffff" stroke-width="2.5" />
+            <rect x="${px + 9}" y="${py - 20}" width="22" height="18" rx="4" fill="#be123c" />
+            <text x="${px + 20}" y="${py - 7}" text-anchor="middle" font-size="10.5" font-weight="900" fill="#ffffff" font-family="sans-serif">${displayPoint.name}</text>
+        `;
+    }
+
     // Draw points
     pts.forEach(p => {
         const px = toSvgX(p.x);
         const py = toSvgY(p.y);
+        const label = currentCoordinatePlaneState.mode === "rect" ? `${p.name}(${p.x},${p.y})` : p.name;
         svgHtml += `
             <circle cx="${px}" cy="${py}" r="11" fill="#10b981" fill-opacity="0.3" class="animate-pulse" />
             <circle cx="${px}" cy="${py}" r="6.5" fill="#059669" stroke="#ffffff" stroke-width="2.5" />
-            <rect x="${px + 8}" y="${py - 20}" width="54" height="18" rx="4" fill="#047857" />
-            <text x="${px + 35}" y="${py - 7}" text-anchor="middle" font-size="10.5" font-weight="900" fill="#ffffff" font-family="sans-serif">${p.name}(${p.x},${p.y})</text>
+            <rect x="${px + 8}" y="${py - 20}" width="${currentCoordinatePlaneState.mode === "rect" ? 54 : 22}" height="18" rx="4" fill="#047857" />
+            <text x="${px + (currentCoordinatePlaneState.mode === "rect" ? 35 : 19)}" y="${py - 7}" text-anchor="middle" font-size="10.5" font-weight="900" fill="#ffffff" font-family="sans-serif">${label}</text>
         `;
     });
 
     svgHtml += `</svg>`;
     wrapper.innerHTML = svgHtml;
+
+    const pointBadge = document.getElementById("coordinate-plane-point-badge");
+    if (pointBadge && currentCoordinatePlaneState.mode === "point") {
+        const selected = currentCoordinatePlaneState.selectedPoint;
+        const target = currentCoordinatePlaneState.targetPoint;
+        pointBadge.textContent = selected
+            ? `Обрана точка ${selected.name}(${selected.x}; ${selected.y})`
+            : `Потрібно поставити ${target.name}(${target.x}; ${target.y})`;
+    }
 
     // Update target badges
     const targetVerts = currentCoordinatePlaneState.targetVertices || [];
@@ -3141,6 +3226,19 @@ function handleCoordinatePlaneClick(e) {
 
     if (gx < -6 || gx > 6 || gy < -5 || gy > 5) return;
 
+    if (currentCoordinatePlaneState.mode === "read") return;
+    if (currentCoordinatePlaneState.mode === "point") {
+        const target = currentCoordinatePlaneState.targetPoint;
+        currentCoordinatePlaneState.selectedPoint = { x: gx, y: gy, name: target.name };
+        currentCoordinatePlaneState.points = [currentCoordinatePlaneState.selectedPoint];
+        const answer = `${gx};${gy}`;
+        const answerInput = document.getElementById("answer-input");
+        if (answerInput) answerInput.value = answer;
+        if (task) task.last_answer = answer;
+        renderCoordinatePlaneSvg();
+        return;
+    }
+
     const existingIndex = currentCoordinatePlaneState.points.findIndex(p => p.x === gx && p.y === gy);
     if (existingIndex >= 0) {
         currentCoordinatePlaneState.points.splice(existingIndex, 1);
@@ -3160,6 +3258,16 @@ function handleCoordinatePlaneClick(e) {
 function resetCoordinatePlanePoints() {
     const task = tasksList[currentTaskIndex];
     if (task && task.is_solved) return;
+
+    if (currentCoordinatePlaneState.mode === "point") {
+        currentCoordinatePlaneState.selectedPoint = null;
+        currentCoordinatePlaneState.points = [];
+        const answerInput = document.getElementById("answer-input");
+        if (answerInput) answerInput.value = "";
+        if (task) task.last_answer = "";
+        renderCoordinatePlaneSvg();
+        return;
+    }
 
     currentCoordinatePlaneState.points = [];
     renderCoordinatePlaneSvg();
@@ -3227,6 +3335,10 @@ async function handleAnswerSubmit(e) {
             return;
         }
         updateRectangleInputs();
+    }
+    if (task.task_type === "coordinate_plane_point" && !currentCoordinatePlaneState.selectedPoint) {
+        showFeedback(false, "Спочатку постав точку на координатній площині.", "Натисни на потрібний перетин ліній сітки");
+        return;
     }
 
     const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));

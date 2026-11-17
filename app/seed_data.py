@@ -337,6 +337,18 @@ def generate_validated_examples():
 def seed_database(db: Session):
     ensure_schema_migrations(db)
 
+    # Check if preschool grade exists
+    grade0 = db.query(Grade).filter_by(slug="grade-0").first()
+    if not grade0:
+        grade0 = Grade(
+            name="0 Клас (дошкільна освіта)",
+            slug="grade-0",
+            sort_order=0
+        )
+        db.add(grade0)
+        db.commit()
+        db.refresh(grade0)
+
     # Check if 6th grade exists
     grade6 = db.query(Grade).filter_by(slug="grade-6").first()
     if not grade6:
@@ -398,6 +410,19 @@ def seed_database(db: Session):
         db.add(subject)
         db.commit()
         db.refresh(subject)
+
+    subject_grade0 = db.query(Subject).filter_by(grade_id=grade0.id, slug="math").first()
+    if not subject_grade0:
+        subject_grade0 = Subject(
+            grade_id=grade0.id,
+            name="Математика",
+            slug="math",
+            icon="calculator",
+            sort_order=1
+        )
+        db.add(subject_grade0)
+        db.commit()
+        db.refresh(subject_grade0)
 
     theory_addition = """### 📖 Теоретичний матеріал: Складання цілих чисел
 
@@ -7016,6 +7041,132 @@ $$\\text{SSD / HDD (Збережений файл)} \\longrightarrow \\text{RAM 
         }
     ]
     upsert_topic_tasks(db, hyperlinks_topic.id, hyperlinks_tasks_data)
+
+    def upsert_new_topic(subject_id, slug, name, room_code, description, theory_content, sort_order, is_archived=False):
+        topic = db.query(Topic).filter_by(subject_id=subject_id, slug=slug).first()
+        if not topic:
+            topic = Topic(
+                subject_id=subject_id,
+                slug=slug,
+                name=name,
+                room_code=room_code,
+                description=description,
+                theory_content=theory_content,
+                is_archived=is_archived,
+                sort_order=sort_order
+            )
+            db.add(topic)
+        else:
+            topic.name = name
+            topic.room_code = room_code
+            topic.description = description
+            topic.theory_content = theory_content
+            topic.is_archived = is_archived
+            topic.sort_order = sort_order
+        db.commit()
+        db.refresh(topic)
+        return topic
+
+    coordinate_plane_theory = """### Координатна площина
+
+На координатній площині кожна точка задається двома числами — координатами `(x; y)`.
+- Перше число `x` показує, на скільки клітинок рухатися вправо або вліво від початку координат.
+- Друге число `y` показує, на скільки клітинок рухатися вгору або вниз.
+
+У перших 10 завданнях знайди координати позначеної точки та введи їх через крапку з комою, наприклад `2; -1`.
+У завданнях 11–20 прочитай координати з умови й натисни на відповідний перетин ліній сітки, щоб поставити точку.
+"""
+    coordinate_plane_topic = upsert_new_topic(
+        subject.id,
+        "math-6-coordinate-plane",
+        "Координатна площина",
+        "math-6-coordinate-plane",
+        "20 завдань: у перших 10 потрібно знайти координати позначеної точки, у наступних 10 — поставити точку за заданими координатами.",
+        coordinate_plane_theory,
+        32,
+        is_archived=True
+    )
+
+    coordinate_read_points = [
+        ("A", -4, 3), ("B", 2, 4), ("C", -1, -3), ("D", 5, -2), ("E", 0, 4),
+        ("F", -5, 0), ("G", 3, -4), ("H", 6, 2), ("I", -2, 1), ("J", 4, -5)
+    ]
+    coordinate_plot_points = [
+        ("K", 1, 2), ("L", -2, 3), ("M", 4, -1), ("N", -5, -4), ("O", 0, -3),
+        ("P", 6, 5), ("Q", -6, 1), ("R", 3, 0), ("S", 2, -5), ("T", -3, -2)
+    ]
+    coordinate_tasks_data = []
+    for order, (name, x, y) in enumerate(coordinate_read_points, start=1):
+        coordinate_tasks_data.append({
+            "task_order": order,
+            "question": f"Знайди координати точки {name} на координатній площині. Запиши відповідь у форматі x; y:",
+            "task_type": "coordinate_plane_read",
+            "correct_answer": f"{x};{y}",
+            "options_json": json.dumps({"mode": "read", "point": {"name": name, "x": x, "y": y}}, ensure_ascii=False),
+            "hint": "Спочатку прочитай координату x по горизонталі, потім координату y по вертикалі."
+        })
+    for order, (name, x, y) in enumerate(coordinate_plot_points, start=11):
+        coordinate_tasks_data.append({
+            "task_order": order,
+            "question": f"Постав точку {name} у координатах ({x}; {y}) на координатній площині:",
+            "task_type": "coordinate_plane_point",
+            "correct_answer": f"{x};{y}",
+            "options_json": json.dumps({"mode": "point", "point": {"name": name, "x": x, "y": y}}, ensure_ascii=False),
+            "hint": "Від початку координат спочатку рухайся по горизонталі на x, потім по вертикалі на y."
+        })
+    upsert_topic_tasks(db, coordinate_plane_topic.id, coordinate_tasks_data)
+
+    preschool_addition_topic = upsert_new_topic(
+        subject_grade0.id,
+        "math-0-addition-to-10",
+        "Складання чисел у межах 10",
+        "math-0-addition-to-10",
+        "20 прикладів на додавання чисел із результатом не більше 10.",
+        "### Додаємо числа до 10\n\nПорахуйте предмети разом або почніть з першого числа й відрахуйте вперед стільки кроків, скільки показує друге число. Сума в кожному прикладі не перевищує 10.",
+        1
+    )
+    addition_examples = [
+        (0, 1), (1, 1), (2, 1), (2, 2), (3, 2), (4, 2), (3, 4), (5, 2), (4, 4), (6, 2),
+        (5, 4), (6, 3), (7, 2), (5, 5), (6, 4), (7, 3), (8, 2), (9, 1), (10, 0), (0, 10)
+    ]
+    addition_tasks_data = [
+        {
+            "task_order": order,
+            "question": f"Обчисли: {first} + {second} = ?",
+            "task_type": "input_number",
+            "correct_answer": str(first + second),
+            "options_json": None,
+            "hint": "Порахуй, скільки буде разом."
+        }
+        for order, (first, second) in enumerate(addition_examples, start=1)
+    ]
+    upsert_topic_tasks(db, preschool_addition_topic.id, addition_tasks_data)
+
+    preschool_subtraction_topic = upsert_new_topic(
+        subject_grade0.id,
+        "math-0-subtraction-to-10",
+        "Віднімання чисел від 0 до 10",
+        "math-0-subtraction-to-10",
+        "20 прикладів на віднімання чисел від 0 до 10 без від'ємного результату.",
+        "### Віднімаємо числа від 0 до 10\n\nВіднімання показує, скільки залишилося. Почніть із першого числа й відрахуйте назад стільки кроків, скільки показує друге число. У кожному прикладі зменшуване й від'ємник не більші за 10.",
+        2
+    )
+    subtraction_examples = [
+        (10, 10), (9, 8), (8, 6), (7, 4), (9, 5), (10, 5), (8, 2), (10, 3), (9, 1), (10, 1),
+        (10, 0), (7, 7), (6, 5), (5, 3), (10, 7), (8, 4), (9, 4), (9, 2), (10, 2), (9, 0)
+    ]
+    subtraction_tasks_data = [
+        {
+            "task_order": order,
+            "question": f"Обчисли: {minuend} - {subtrahend} = ?",
+            "task_type": "input_number",
+            "correct_answer": str(minuend - subtrahend),
+            "options_json": None,
+            "hint": "Відрахуй назад стільки кроків, скільки показує від'ємник."
+        }
+        for order, (minuend, subtrahend) in enumerate(subtraction_examples, start=1)
+    ]
+    upsert_topic_tasks(db, preschool_subtraction_topic.id, subtraction_tasks_data)
 
     # =========================================================================
     # Archive Status Configuration:

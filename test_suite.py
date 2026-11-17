@@ -2,6 +2,7 @@ import asyncio
 import unittest
 import uuid
 import json
+import re
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 import httpx
@@ -42,7 +43,7 @@ class TestSchoolPlatform(unittest.TestCase):
         
         math = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
         self.assertIsNotNone(math)
-        self.assertEqual(len(math["topics"]), 31)
+        self.assertEqual(len(math["topics"]), 32)
 
         expected_room_codes = {
             "math-6-add", "math-6-add-2", "math-6-add-3",
@@ -58,7 +59,8 @@ class TestSchoolPlatform(unittest.TestCase):
             "math-6-fractions-sr1", "math-6-fractions-sr2",
             "math-6-fractions-sr3", "math-6-fractions-add-sub",
             "math-6-fractions-prop", "math-6-fraction-reduction",
-            "math-6-fraction-common-denom", "math-6-fraction-add-sub"
+            "math-6-fraction-common-denom", "math-6-fraction-add-sub",
+            "math-6-coordinate-plane"
         }
         actual_room_codes = {t["room_code"] for t in math["topics"]}
         self.assertTrue(expected_room_codes.issubset(actual_room_codes))
@@ -2420,6 +2422,113 @@ class TestSchoolPlatform(unittest.TestCase):
             with self.assertRaises(PhoneSpecsError) as timeout:
                 asyncio.run(service._request_reference("android", "Samsung Galaxy A54 5G"))
         self.assertEqual(timeout.exception.code, "timeout")
+
+    def test_35_coordinate_plane_and_preschool_math_cabinets(self):
+        hierarchy_resp = self.client.get("/api/hierarchy")
+        self.assertEqual(hierarchy_resp.status_code, 200)
+        grades = hierarchy_resp.json()["grades"]
+        grade0 = next((grade for grade in grades if grade["slug"] == "grade-0"), None)
+        grade6 = next((grade for grade in grades if grade["slug"] == "grade-6"), None)
+        self.assertIsNotNone(grade0)
+        self.assertIsNotNone(grade6)
+        math0 = next(subject for subject in grade0["subjects"] if subject["slug"] == "math")
+        math6 = next(subject for subject in grade6["subjects"] if subject["slug"] == "math")
+        addition_topic = next(topic for topic in math0["topics"] if topic["room_code"] == "math-0-addition-to-10")
+        subtraction_topic = next(topic for topic in math0["topics"] if topic["room_code"] == "math-0-subtraction-to-10")
+        coordinate_topic = next(topic for topic in math6["topics"] if topic["room_code"] == "math-6-coordinate-plane")
+        self.assertEqual(addition_topic["tasks_count"], 20)
+        self.assertEqual(subtraction_topic["tasks_count"], 20)
+        self.assertFalse(addition_topic["is_archived"])
+        self.assertFalse(subtraction_topic["is_archived"])
+        self.assertEqual(coordinate_topic["tasks_count"], 20)
+        self.assertTrue(coordinate_topic["is_archived"])
+
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Тестовий учень координатної площини й 0 класу",
+            "device_id": f"test-dev-{uuid.uuid4()}",
+            "grade_level": 0,
+            "class_letter": "А"
+        })
+        self.assertEqual(auth_resp.status_code, 200, auth_resp.text)
+        user_id = auth_resp.json()["user_id"]
+
+        coordinate_page = self.client.get("/room/math-6-coordinate-plane")
+        self.assertEqual(coordinate_page.status_code, 200)
+        self.assertIn('id="coordinate-plane-point-badge"', coordinate_page.text)
+        self.assertIn("20261117_1", coordinate_page.text)
+
+        db = SessionLocal()
+        try:
+            coordinate_db_topic = db.query(Topic).filter_by(room_code="math-6-coordinate-plane").first()
+            coordinate_tasks = db.query(Task).filter_by(topic_id=coordinate_db_topic.id).order_by(Task.task_order).all()
+            self.assertEqual([task.task_type for task in coordinate_tasks[:10]], ["coordinate_plane_read"] * 10)
+            self.assertEqual([task.task_type for task in coordinate_tasks[10:]], ["coordinate_plane_point"] * 10)
+            for task in coordinate_tasks:
+                point = json.loads(task.options_json)["point"]
+                self.assertGreaterEqual(point["x"], -6)
+                self.assertLessEqual(point["x"], 6)
+                self.assertGreaterEqual(point["y"], -5)
+                self.assertLessEqual(point["y"], 5)
+
+            first_coordinate = coordinate_tasks[0]
+            wrong_resp = self.client.post("/api/tasks/submit", json={
+                "user_id": user_id,
+                "task_id": first_coordinate.id,
+                "submitted_answer": "0;0",
+                "room_code": "math-6-coordinate-plane"
+            })
+            self.assertEqual(wrong_resp.status_code, 200)
+            self.assertFalse(wrong_resp.json()["is_correct"])
+            for task in coordinate_tasks:
+                correct_resp = self.client.post("/api/tasks/submit", json={
+                    "user_id": user_id,
+                    "task_id": task.id,
+                    "submitted_answer": task.correct_answer,
+                    "room_code": "math-6-coordinate-plane"
+                })
+                self.assertEqual(correct_resp.status_code, 200)
+                self.assertTrue(correct_resp.json()["is_correct"], f"Coordinate task {task.task_order}: {correct_resp.json()}")
+
+            for room_code, operator in (
+                ("math-0-addition-to-10", "+"),
+                ("math-0-subtraction-to-10", "-")
+            ):
+                topic = db.query(Topic).filter_by(room_code=room_code).first()
+                tasks = db.query(Task).filter_by(topic_id=topic.id).order_by(Task.task_order).all()
+                self.assertEqual(len(tasks), 20)
+                for task in tasks:
+                    match = re.fullmatch(r"Обчисли: (\d+) ([+-]) (\d+) = \?", task.question)
+                    self.assertIsNotNone(match, task.question)
+                    first, task_operator, second = int(match.group(1)), match.group(2), int(match.group(3))
+                    self.assertEqual(task_operator, operator)
+                    if operator == "+":
+                        self.assertLessEqual(first + second, 10)
+                        expected = first + second
+                    else:
+                        self.assertLessEqual(first, 10)
+                        self.assertLessEqual(second, 10)
+                        self.assertGreaterEqual(first - second, 0)
+                        expected = first - second
+                    self.assertEqual(task.task_type, "input_number")
+                    self.assertEqual(task.correct_answer, str(expected))
+                    answer_resp = self.client.post("/api/tasks/submit", json={
+                        "user_id": user_id,
+                        "task_id": task.id,
+                        "submitted_answer": task.correct_answer,
+                        "room_code": room_code
+                    })
+                    self.assertEqual(answer_resp.status_code, 200)
+                    self.assertTrue(answer_resp.json()["is_correct"], f"{room_code} task {task.task_order}: {answer_resp.json()}")
+        finally:
+            db.close()
+
+        for room_code in ("math-6-coordinate-plane", "math-0-addition-to-10", "math-0-subtraction-to-10"):
+            dash_resp = self.client.get(f"/api/teacher/rooms/{room_code}/dashboard")
+            self.assertEqual(dash_resp.status_code, 200)
+            student = next((entry for entry in dash_resp.json()["students"] if entry["user_id"] == user_id), None)
+            self.assertIsNotNone(student)
+            self.assertEqual(student["solved_count"], 20)
+            self.assertEqual(student["total_tasks"], 20)
 
 if __name__ == "__main__":
     unittest.main()
