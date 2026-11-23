@@ -2066,6 +2066,38 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertEqual(len(tasks), 10)
         self.assertTrue(all(task["task_type"] == "fraction_add_sub_steps" for task in tasks))
 
+        task4 = tasks[3]
+        for answer in (
+            "2 2 3; 3; 2; 1 7/12",
+            "2, 2, 3; 3; 2; 1 7/12"
+        ):
+            factor_resp = self.client.post("/api/tasks/submit", json={
+                "user_id": user_id,
+                "task_id": task4["id"],
+                "submitted_answer": answer,
+                "room_code": "math-6-fraction-add-sub"
+            })
+            self.assertEqual(factor_resp.status_code, 200)
+            self.assertTrue(factor_resp.json()["is_correct"], f"Answer failed: {answer}")
+
+        improper_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task4["id"],
+            "submitted_answer": "12; 3; 2; 19/12",
+            "room_code": "math-6-fraction-add-sub"
+        })
+        self.assertEqual(improper_resp.status_code, 200)
+        self.assertFalse(improper_resp.json()["is_correct"])
+
+        standalone_improper_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task4["id"],
+            "submitted_answer": "19/12",
+            "room_code": "math-6-fraction-add-sub"
+        })
+        self.assertEqual(standalone_improper_resp.status_code, 200)
+        self.assertFalse(standalone_improper_resp.json()["is_correct"])
+
         task1 = tasks[0]
         factor_error = "Невірний множник: 5 для числа 4 (не ділиться націло)"
         err_resp = self.client.post("/api/tasks/submit", json={
@@ -2093,9 +2125,9 @@ class TestSchoolPlatform(unittest.TestCase):
             "12; 2; 1; 3/12",
             "12; 3; 2; 1 7/12",
             "30; 3; 2; 17/30",
-            "24; 4; 3; 41/24",
+            "24; 4; 3; 1 17/24",
             "30; 2; 3; 7/30",
-            "36; 3; 2; 1_7/36",
+            "36; 3; 2; 1 7/36",
             "72; 3; 2; 23/72",
             "10; 1; 2; 1 1/2"
         ]

@@ -98,6 +98,7 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
 
     norm_sub = normalize_general_answer(submitted)
     options = [opt.strip() for opt in correct_spec.split("|")]
+    fraction_steps_spec = any(len(opt.split(";")) == 4 for opt in options)
     
     # 0. Check URL submission for practical work (e.g. ANY_URL, google_doc_url, or starts with http/docs.google)
     for opt in options:
@@ -115,11 +116,14 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
     # 1b. Check fraction and mixed number mathematical equivalence
     sub_frac = parse_fraction_or_mixed(norm_sub)
     if sub_frac is not None:
+        sub_is_improper_fraction = bool(re.fullmatch(r'\d+/\d+', norm_sub)) and sub_frac > 1
         for opt in options:
             norm_opt = normalize_general_answer(opt)
             opt_frac = parse_fraction_or_mixed(norm_opt)
             if opt_frac is not None and abs(sub_frac - opt_frac) < 1e-7:
-                return True
+                opt_is_mixed_number = bool(re.fullmatch(r'\d+_\d+/\d+', norm_opt))
+                if not (fraction_steps_spec and sub_is_improper_fraction and opt_is_mixed_number):
+                    return True
             try:
                 if not any(c.isalpha() for c in norm_opt) and not ("-" in norm_opt and not norm_opt.startswith("-")):
                     val_opt = float(norm_opt)
@@ -134,6 +138,7 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
             return [float(x) for x in re.findall(r'[-+]?\d+(?:\.\d+)?', text)]
 
         sub_parts = [p.strip() for p in norm_sub.split(";") if p.strip()]
+        raw_sub_parts = [p.strip() for p in submitted.split(";") if p.strip()]
         if len(sub_parts) == 2:
             sub_gcd_str, sub_frac_str = sub_parts[0], sub_parts[1]
             sub_frac_val = parse_fraction_or_mixed(sub_frac_str)
@@ -168,17 +173,18 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
                         return True
 
         # 1d. Check fraction common denominator & comparison/add-sub steps (e.g. "12; 3; 2; >" or "12; 3; 2; 1 7/12" or "2, 2, 3; 3; 2; 5/12")
-        if len(sub_parts) == 4:
-            sub_lcm_str, sub_k1_str, sub_k2_str, sub_res_str = sub_parts[0], sub_parts[1], sub_parts[2], sub_parts[3]
+        step_sub_parts = raw_sub_parts if len(raw_sub_parts) == 4 else sub_parts
+        if len(step_sub_parts) == 4:
+            sub_lcm_str, sub_k1_str, sub_k2_str, sub_res_str = step_sub_parts
             sub_lcm_nums = extract_signed_numbers(sub_lcm_str)
             sub_k1_nums = extract_signed_numbers(sub_k1_str)
             sub_k2_nums = extract_signed_numbers(sub_k2_str)
             sub_sign_clean = re.sub(r'[^<>=]', '', sub_res_str)
             sub_frac_val = parse_fraction_or_mixed(sub_res_str)
+            sub_is_improper_fraction = bool(re.fullmatch(r'\d+/\d+', sub_res_str)) and sub_frac_val is not None and sub_frac_val > 1
 
             for opt in options:
-                opt_norm = normalize_general_answer(opt)
-                opt_parts = [p.strip() for p in opt_norm.split(";") if p.strip()]
+                opt_parts = [p.strip() for p in opt.split(";") if p.strip()]
                 if len(opt_parts) == 4:
                     opt_lcm_str, opt_k1_str, opt_k2_str, opt_res_str = opt_parts[0], opt_parts[1], opt_parts[2], opt_parts[3]
                     opt_lcm_nums = extract_signed_numbers(opt_lcm_str)
@@ -189,11 +195,12 @@ def check_answer_match(submitted: str, correct_spec: str) -> bool:
 
                     # Check 4th element: either comparison sign or mathematical fraction/mixed value
                     fourth_matches = False
+                    opt_is_mixed_number = bool(re.fullmatch(r'\d+[_\s]\d+/\d+', opt_res_str))
                     if opt_sign_clean:
                         if sub_sign_clean == opt_sign_clean:
                             fourth_matches = True
                     elif opt_frac_val is not None and sub_frac_val is not None:
-                        if abs(sub_frac_val - opt_frac_val) < 1e-7:
+                        if abs(sub_frac_val - opt_frac_val) < 1e-7 and not (sub_is_improper_fraction and opt_is_mixed_number):
                             fourth_matches = True
                     elif sub_res_str == opt_res_str:
                         fourth_matches = True
