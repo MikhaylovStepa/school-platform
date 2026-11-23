@@ -1515,6 +1515,41 @@
 
             <!-- Answer Input Form -->
             <form id="answer-form" onsubmit="handleAnswerSubmit(event)" class="space-y-4 max-w-md mx-auto">
+                <section id="monitor-comparison-container" class="hidden max-w-5xl mx-auto space-y-4" aria-labelledby="monitor-comparison-heading">
+                    <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+                        <h3 id="monitor-comparison-heading" class="font-black">Таблиця характеристик трьох моніторів</h3>
+                        <p class="mt-1">Знайди дані на сторінках моделей і заповни всі поля. Діагональ і час реакції введи додатними числами; роздільність — наприклад, 1920 × 1080.</p>
+                    </div>
+                    <div class="grid grid-cols-1 gap-4">
+                        {% for monitor_number in range(1, 4) %}
+                        <fieldset class="monitor-entry rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" data-monitor-row="{{ monitor_number }}">
+                            <legend class="px-2 text-sm font-black text-slate-800">Монітор {{ monitor_number }}</legend>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                <label class="block text-xs font-bold text-slate-600">Модель
+                                    <input type="text" data-monitor-field="model" maxlength="120" autocomplete="off" oninput="updateMonitorComparisonAnswer()" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="Точне позначення моделі">
+                                </label>
+                                <label class="block text-xs font-bold text-slate-600">Виробник
+                                    <input type="text" data-monitor-field="manufacturer" maxlength="120" autocomplete="off" oninput="updateMonitorComparisonAnswer()" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="Наприклад, ASUS">
+                                </label>
+                                <label class="block text-xs font-bold text-slate-600">Довжина діагоналі, дюйми
+                                    <input type="text" inputmode="decimal" data-monitor-field="diagonal" maxlength="20" autocomplete="off" oninput="updateMonitorComparisonAnswer()" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="27">
+                                </label>
+                                <label class="block text-xs font-bold text-slate-600">Технологія
+                                    <input type="text" data-monitor-field="technology" maxlength="120" autocomplete="off" oninput="updateMonitorComparisonAnswer()" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="Наприклад, IPS">
+                                </label>
+                                <label class="block text-xs font-bold text-slate-600">Максимальна роздільність, пікселів
+                                    <input type="text" data-monitor-field="resolution" maxlength="30" autocomplete="off" oninput="updateMonitorComparisonAnswer()" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="1920 × 1080">
+                                </label>
+                                <label class="block text-xs font-bold text-slate-600">Час реакції, мс
+                                    <input type="text" inputmode="decimal" data-monitor-field="response_time" maxlength="20" autocomplete="off" oninput="updateMonitorComparisonAnswer()" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="1">
+                                </label>
+                            </div>
+                        </fieldset>
+                        {% endfor %}
+                    </div>
+                    <p id="monitor-comparison-status" class="text-center text-xs font-semibold text-slate-500" aria-live="polite">Заповни дані всіх трьох моніторів.</p>
+                </section>
+
                 <div id="input-group-container">
                     <label for="answer-input" id="answer-input-label" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2 text-center">
                         Введіть вашу відповідь:
@@ -1874,5 +1909,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/student.js?v=20261117_1"></script>
+<script src="/static/js/student.js?v=20261118_1"></script>
 {% endblock %}

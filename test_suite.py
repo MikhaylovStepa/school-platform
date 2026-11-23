@@ -2238,7 +2238,7 @@ class TestSchoolPlatform(unittest.TestCase):
         teacher_page = self.client.get("/teacher/room/info-8-pc-investigation")
         self.assertEqual(teacher_page.status_code, 200)
         self.assertIn('id="device-reports-section"', teacher_page.text)
-        self.assertIn("teacher.js?v=20261115_4", teacher_page.text)
+        self.assertIn("teacher.js?v=20261118_1", teacher_page.text)
 
         reference = {
             "canonical_model": "Samsung Galaxy A54 5G",
@@ -2455,7 +2455,7 @@ class TestSchoolPlatform(unittest.TestCase):
         coordinate_page = self.client.get("/room/math-6-coordinate-plane")
         self.assertEqual(coordinate_page.status_code, 200)
         self.assertIn('id="coordinate-plane-point-badge"', coordinate_page.text)
-        self.assertIn("20261117_1", coordinate_page.text)
+        self.assertIn("20261118_1", coordinate_page.text)
 
         db = SessionLocal()
         try:
@@ -2529,6 +2529,119 @@ class TestSchoolPlatform(unittest.TestCase):
             self.assertIsNotNone(student)
             self.assertEqual(student["solved_count"], 20)
             self.assertEqual(student["total_tasks"], 20)
+
+    def test_36_info_8_output_devices_monitor_comparison_table(self):
+        hierarchy_resp = self.client.get("/api/hierarchy")
+        self.assertEqual(hierarchy_resp.status_code, 200)
+        grade8 = next(grade for grade in hierarchy_resp.json()["grades"] if grade["slug"] == "grade-8")
+        informatics = next(subject for subject in grade8["subjects"] if subject["slug"] == "informatics")
+        topic = next((topic for topic in informatics["topics"] if topic["room_code"] == "info-8-output-devices"), None)
+        self.assertIsNotNone(topic)
+        self.assertFalse(topic["is_archived"])
+        self.assertEqual(topic["tasks_count"], 1)
+
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 8 класу (Пристрої виведення)",
+            "device_id": f"test-output-monitor-{uuid.uuid4()}",
+            "grade_level": 8,
+            "class_letter": "А"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        room_resp = self.client.get("/room/info-8-output-devices")
+        self.assertEqual(room_resp.status_code, 200)
+        self.assertIn('id="monitor-comparison-container"', room_resp.text)
+        self.assertEqual(room_resp.text.count('data-monitor-field="model"'), 3)
+        self.assertIn("20261118_1", room_resp.text)
+
+        tasks_resp = self.client.get(f"/api/tasks/topic/info-8-output-devices?user_id={user_id}")
+        self.assertEqual(tasks_resp.status_code, 200)
+        tasks = tasks_resp.json()["tasks"]
+        self.assertEqual(len(tasks), 1)
+        task = tasks[0]
+        self.assertEqual(task["task_type"], "monitor_comparison_table")
+        self.assertIn("ek.ua/ua", task["question"])
+
+        valid_payload = {"monitors": [
+            {
+                "model": "ViewSonic VX2728J-2K",
+                "manufacturer": "ViewSonic",
+                "diagonal": "27",
+                "technology": "IPS",
+                "resolution": "2560 × 1440",
+                "response_time": "1"
+            },
+            {
+                "model": "ASUS TUF Gaming VG27AQ3A",
+                "manufacturer": "ASUS",
+                "diagonal": "27",
+                "technology": "Fast IPS",
+                "resolution": "2560 x 1440",
+                "response_time": "1"
+            },
+            {
+                "model": "LG UltraGear 27GS60F-B",
+                "manufacturer": "LG",
+                "diagonal": "27",
+                "technology": "IPS",
+                "resolution": "1920 × 1080",
+                "response_time": "5"
+            }
+        ]}
+        valid_answer = json.dumps(valid_payload, ensure_ascii=False)
+        self.assertGreater(len(valid_answer), 200)
+
+        invalid_payloads = []
+        missing_field = json.loads(valid_answer)
+        del missing_field["monitors"][0]["technology"]
+        invalid_payloads.append(missing_field)
+        duplicate_model = json.loads(valid_answer)
+        duplicate_model["monitors"][1]["model"] = "  viewsonic   vx2728j-2k "
+        invalid_payloads.append(duplicate_model)
+        invalid_diagonal = json.loads(valid_answer)
+        invalid_diagonal["monitors"][0]["diagonal"] = "0"
+        invalid_payloads.append(invalid_diagonal)
+        invalid_resolution = json.loads(valid_answer)
+        invalid_resolution["monitors"][0]["resolution"] = "Full HD"
+        invalid_payloads.append(invalid_resolution)
+        invalid_payloads.append({"monitors": valid_payload["monitors"][:2]})
+
+        for invalid_payload in invalid_payloads:
+            response = self.client.post("/api/tasks/submit", json={
+                "user_id": user_id,
+                "task_id": task["id"],
+                "submitted_answer": json.dumps(invalid_payload, ensure_ascii=False),
+                "room_code": "info-8-output-devices"
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertFalse(response.json()["is_correct"])
+
+        submit_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": task["id"],
+            "submitted_answer": valid_answer,
+            "room_code": "info-8-output-devices"
+        })
+        self.assertEqual(submit_resp.status_code, 200, submit_resp.text)
+        self.assertTrue(submit_resp.json()["is_correct"])
+
+        restored_resp = self.client.get(f"/api/tasks/topic/info-8-output-devices?user_id={user_id}")
+        self.assertEqual(restored_resp.status_code, 200)
+        self.assertEqual(restored_resp.json()["tasks"][0]["last_answer"], valid_answer)
+        self.assertTrue(restored_resp.json()["tasks"][0]["is_solved"])
+
+        dashboard_resp = self.client.get("/api/teacher/rooms/info-8-output-devices/dashboard")
+        self.assertEqual(dashboard_resp.status_code, 200)
+        student = next(entry for entry in dashboard_resp.json()["students"] if entry["user_id"] == user_id)
+        task_progress = student["tasks_progress"][0]
+        self.assertEqual(student["solved_count"], 1)
+        self.assertEqual(task_progress["history"][-1]["submitted_answer"], valid_answer)
+        self.assertEqual(len(task_progress["history"]), len(invalid_payloads) + 1)
+
+        teacher_js = Path("app/static/js/teacher.js").read_text(encoding="utf-8")
+        self.assertIn("monitor?.[field]", teacher_js)
+        self.assertIn("escapeHtml(monitor?.[field]", teacher_js)
 
 if __name__ == "__main__":
     unittest.main()

@@ -51,7 +51,51 @@ def parse_fraction_or_mixed(val: str):
         return float(val_str)
     return None
 
+def check_monitor_comparison_table(submitted: str) -> bool:
+    if len(submitted) > 4096:
+        return False
+    try:
+        payload = json.loads(submitted)
+    except (TypeError, ValueError):
+        return False
+
+    required_fields = {"model", "manufacturer", "diagonal", "technology", "resolution", "response_time"}
+    monitors = payload.get("monitors") if isinstance(payload, dict) else None
+    if not isinstance(monitors, list) or len(monitors) != 3:
+        return False
+
+    model_names = []
+    for monitor in monitors:
+        if not isinstance(monitor, dict) or set(monitor) != required_fields:
+            return False
+        if any(not isinstance(monitor[field], str) for field in required_fields):
+            return False
+        if any(not monitor[field].strip() or len(monitor[field].strip()) > 120 for field in required_fields):
+            return False
+
+        model_name = re.sub(r"\s+", " ", monitor["model"].strip()).casefold()
+        model_names.append(model_name)
+
+        for field in ("diagonal", "response_time"):
+            value = monitor[field].strip().replace(",", ".")
+            if not re.fullmatch(r"\d+(?:\.\d+)?", value):
+                return False
+            try:
+                if float(value) <= 0:
+                    return False
+            except ValueError:
+                return False
+
+        resolution = re.fullmatch(r"([1-9]\d{1,4})\s*[x×]\s*([1-9]\d{1,4})", monitor["resolution"].strip(), re.IGNORECASE)
+        if not resolution:
+            return False
+
+    return len(set(model_names)) == 3
+
 def check_answer_match(submitted: str, correct_spec: str) -> bool:
+    if correct_spec.strip() == "MONITOR_COMPARISON_TABLE":
+        return check_monitor_comparison_table(submitted)
+
     norm_sub = normalize_general_answer(submitted)
     options = [opt.strip() for opt in correct_spec.split("|")]
     

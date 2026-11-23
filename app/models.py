@@ -111,7 +111,7 @@ class TaskAttempt(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     task_id = Column(Integer, ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False, index=True)
-    submitted_answer = Column(String(200), nullable=False)
+    submitted_answer = Column(Text, nullable=False)
     is_correct = Column(Boolean, nullable=False)
     attempt_number = Column(Integer, default=1)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, index=True)

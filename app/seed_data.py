@@ -13,6 +13,13 @@ def ensure_schema_migrations(db: Session):
     except Exception:
         db.rollback()
 
+    if db.bind and db.bind.dialect.name == "postgresql":
+        try:
+            db.execute(text("ALTER TABLE task_attempts ALTER COLUMN submitted_answer TYPE TEXT USING submitted_answer::TEXT;"))
+            db.commit()
+        except Exception:
+            db.rollback()
+
     try:
         db.execute(text("ALTER TABLE topics ADD COLUMN IF NOT EXISTS is_archived BOOLEAN DEFAULT FALSE;"))
         db.execute(text("ALTER TABLE tasks ADD COLUMN IF NOT EXISTS is_archived BOOLEAN DEFAULT FALSE;"))
@@ -7066,6 +7073,51 @@ $$\\text{SSD / HDD (Збережений файл)} \\longrightarrow \\text{RAM 
         db.commit()
         db.refresh(topic)
         return topic
+
+    output_devices_theory = """### Практична робота: Пристрої виведення — монітори
+
+Монітор — пристрій виведення, який відображає текст, зображення та відео. Властивості моделей можна порівняти в інтернет-магазинах і каталогах техніки.
+
+#### Як знайти відомості
+1. Відкрий [каталог моніторів EK.ua](https://ek.ua/ua/).
+2. Переглянь нові надходження або моделі, позначені як новинки, що нещодавно з'явилися у продажу в магазинах України.
+3. Обери три різні моделі та відкрий сторінку кожної. Перевір, що характеристики стосуються саме цієї моделі, а не іншої діагоналі чи комплектації.
+4. Перенеси значення у таблицю текстового процесора та заповни таку саму таблицю нижче, щоб надіслати роботу вчителю.
+
+#### Що означають стовпці
+- **Модель** — точне позначення монітора з картки товару.
+- **Виробник** — компанія, яка виготовила пристрій.
+- **Довжина діагоналі, дюйми** — розмір екрана по діагоналі.
+- **Технологія** — тип матриці, наприклад IPS, VA, TN або OLED.
+- **Максимальна роздільність, пікселів** — кількість пікселів по горизонталі та вертикалі, наприклад `1920 × 1080`.
+- **Час реакції, мс** — час відгуку пікселя, указаний виробником або магазином.
+
+Якщо магазин не вказує значення, звір його з офіційною сторінкою виробника. Не підставляй характеристики схожої, але іншої моделі.
+"""
+    output_devices_topic = upsert_new_topic(
+        subject_info.id,
+        "info-8-output-devices",
+        "Пристрої виведення",
+        "info-8-output-devices",
+        "Практична робота для 8 класу: порівняння характеристик трьох нових моделей моніторів, доступних у продажу в Україні.",
+        output_devices_theory,
+        8
+    )
+    output_devices_tasks_data = [
+        {
+            "task_order": 1,
+            "question": "Використовуючи дані одного із сайтів з відомостями про сучасні комп’ютерні пристрої, наприклад https://ek.ua/ua/, визначте значення властивостей трьох різних моніторів, що надійшли останнім часом у продаж у магазини України. Створіть у текстовому процесорі таблицю та заповніть її. Внесіть ті самі дані в таблицю нижче, щоб надіслати роботу вчителю.",
+            "task_type": "monitor_comparison_table",
+            "correct_answer": "MONITOR_COMPARISON_TABLE",
+            "options_json": json.dumps({
+                "fields": ["model", "manufacturer", "diagonal", "technology", "resolution", "response_time"],
+                "rows": 3,
+                "source_url": "https://ek.ua/ua/"
+            }, ensure_ascii=False),
+            "hint": "Перевіряй характеристики на сторінці саме тієї моделі та заповни всі шість стовпців для трьох різних моніторів."
+        }
+    ]
+    upsert_topic_tasks(db, output_devices_topic.id, output_devices_tasks_data)
 
     coordinate_plane_theory = """### Координатна площина
 

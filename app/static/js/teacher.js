@@ -505,6 +505,31 @@ function filterStudents() {
 
 function formatSubmittedAnswerForTeacher(ans) {
     if (!ans) return "";
+    if (ans.trim().startsWith("{")) {
+        try {
+            const payload = JSON.parse(ans);
+            if (Array.isArray(payload.monitors)) {
+                const columns = [
+                    ["Модель", "model"],
+                    ["Виробник", "manufacturer"],
+                    ["Діагональ, дюйми", "diagonal"],
+                    ["Технологія", "technology"],
+                    ["Роздільність, пікселів", "resolution"],
+                    ["Час реакції, мс", "response_time"]
+                ];
+                const header = columns.map(([label]) => `<th class="px-2 py-1.5 text-left font-bold">${escapeHtml(label)}</th>`).join("");
+                const rows = payload.monitors.slice(0, 3).map((monitor, index) => `
+                    <tr class="border-t border-slate-200">
+                        <th class="px-2 py-1.5 text-left font-bold">${index + 1}</th>
+                        ${columns.map(([, field]) => `<td class="px-2 py-1.5">${escapeHtml(monitor?.[field] || "—")}</td>`).join("")}
+                    </tr>
+                `).join("");
+                return `<div class="mt-1 overflow-x-auto rounded-lg border border-slate-200 bg-white"><table class="min-w-[760px] w-full text-[10px] text-slate-700"><thead class="bg-slate-100"><tr><th class="px-2 py-1.5 text-left">#</th>${header}</tr></thead><tbody>${rows}</tbody></table></div>`;
+            }
+        } catch (error) {
+            // Fall through and show malformed or non-table answers as escaped text.
+        }
+    }
     if (ans.includes(";")) {
         const parts = ans.split(";").map(p => p.trim());
         if (parts.length === 4) {
@@ -515,7 +540,7 @@ function formatSubmittedAnswerForTeacher(ans) {
             return `НСД: <strong>${parts[0]}</strong> | Скорочений дріб: <strong>${parts[1]}</strong>`;
         }
     }
-    return `"${ans}"`;
+    return `"${escapeHtml(ans)}"`;
 }
 
 function openStudentModal(userId) {
@@ -568,7 +593,7 @@ function openStudentModal(userId) {
                 const rowClass = isFactorErr ? "bg-rose-50/80 p-2 rounded-xl border border-rose-200 text-rose-900" : "";
                 historyHtml += `
                     <div class="flex items-center justify-between text-[11px] ${rowClass}">
-                        <span>Спроба #${h.attempt_number}: ${isFactorErr ? '⚠️ ' : ''}введено ${formatSubmittedAnswerForTeacher(h.submitted_answer)} (<span class="font-bold ${badgeColor} px-1.5 py-0.5 rounded">${mark}</span>)</span>
+                        <div class="min-w-0 flex-1">Спроба #${h.attempt_number}: ${isFactorErr ? '⚠️ ' : ''}введено ${formatSubmittedAnswerForTeacher(h.submitted_answer)} <span class="font-bold ${badgeColor} px-1.5 py-0.5 rounded">${mark}</span></div>
                         <span class="text-slate-400 font-mono">${h.created_at}</span>
                     </div>
                 `;

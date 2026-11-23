@@ -1886,6 +1886,8 @@ function renderActiveTask() {
     const primeFactorContainer = document.getElementById("prime-factorization-container");
     const numberLineContainer = document.getElementById("number-line-container");
     const coordinatePlaneContainer = document.getElementById("coordinate-plane-container");
+    const monitorComparisonContainer = document.getElementById("monitor-comparison-container");
+    const answerForm = document.getElementById("answer-form");
     const feedbackBox = document.getElementById("feedback-box");
     const activeCard = document.getElementById("active-task-card");
     const submitBtn = document.getElementById("submit-btn");
@@ -1898,6 +1900,8 @@ function renderActiveTask() {
     if (primeFactorContainer) primeFactorContainer.classList.add("hidden");
     if (numberLineContainer) numberLineContainer.classList.add("hidden");
     if (coordinatePlaneContainer) coordinatePlaneContainer.classList.add("hidden");
+    if (monitorComparisonContainer) monitorComparisonContainer.classList.add("hidden");
+    if (answerForm) answerForm.classList.replace("max-w-5xl", "max-w-md");
     if (choiceContainer) choiceContainer.classList.add("hidden");
     if (mixedFractionContainer) mixedFractionContainer.classList.add("hidden");
     const gcdFractionReductionContainer = document.getElementById("gcd-fraction-reduction-container");
@@ -1911,6 +1915,7 @@ function renderActiveTask() {
     if (signToggleBtn) signToggleBtn.classList.add("hidden");
     const defaultAnswerLabel = document.getElementById("answer-input-label");
     if (defaultAnswerLabel) defaultAnswerLabel.textContent = "Введіть вашу відповідь:";
+    submitBtn.innerHTML = `<i class="fa-solid fa-check"></i><span>Перевірити</span>`;
     input.readOnly = false;
     input.removeAttribute("inputmode");
 
@@ -1948,6 +1953,7 @@ function renderActiveTask() {
     const isCoordinatePlaneRect = (task.task_type === "coordinate_plane_rect");
     const isCoordinatePlaneRead = (task.task_type === "coordinate_plane_read");
     const isCoordinatePlanePoint = (task.task_type === "coordinate_plane_point");
+    const isMonitorComparison = task.task_type === "monitor_comparison_table";
     const isMixedFraction = (task.task_type === "mixed_fraction");
     const isFractionInput = ((task.task_type === "fraction_input") || (currentRoomCode === "math-6-fractions-sr1" && task.task_order >= 1 && task.task_order <= 5) || (currentRoomCode === "math-6-fraction-reduction" && task.task_order <= 10)) && !isFractionReductionGCD;
     const isDecimalInput = (task.task_type === "decimal_input") || (currentRoomCode === "math-6-fractions-sr3" && task.task_order >= 1 && task.task_order <= 10);
@@ -2096,6 +2102,15 @@ function renderActiveTask() {
         if (fractionKeypad) fractionKeypad.classList.add("hidden");
         if (mathKeypad) mathKeypad.classList.add("hidden");
         submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane mr-2"></i><span>Надіслати Google Документ</span>`;
+    } else if (isMonitorComparison) {
+        if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
+        if (monitorComparisonContainer) monitorComparisonContainer.classList.remove("hidden");
+        if (answerForm) answerForm.classList.replace("max-w-md", "max-w-5xl");
+        if (signToggleBtn) signToggleBtn.classList.add("hidden");
+        if (fractionKeypad) fractionKeypad.classList.add("hidden");
+        if (mathKeypad) mathKeypad.classList.add("hidden");
+        submitBtn.innerHTML = `<i class="fa-solid fa-check mr-2"></i><span>Надіслати таблицю</span>`;
+        renderMonitorComparison(task);
     } else if (isFractionCommonDenom) {
         if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
         if (fractionCommonDenomContainer) fractionCommonDenomContainer.classList.remove("hidden");
@@ -3297,6 +3312,79 @@ function updateRectangleInputs() {
     }
 }
 
+const monitorComparisonFields = ["model", "manufacturer", "diagonal", "technology", "resolution", "response_time"];
+
+function parseMonitorComparisonAnswer(rawAnswer) {
+    if (!rawAnswer) return null;
+    try {
+        const parsed = JSON.parse(rawAnswer);
+        return parsed && Array.isArray(parsed.monitors) ? parsed.monitors : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function renderMonitorComparison(task) {
+    const savedRows = parseMonitorComparisonAnswer(task.last_answer) || [];
+    document.querySelectorAll(".monitor-entry").forEach((row, rowIndex) => {
+        const saved = savedRows[rowIndex] || {};
+        row.querySelectorAll("[data-monitor-field]").forEach(input => {
+            input.value = saved[input.dataset.monitorField] || "";
+        });
+    });
+    updateMonitorComparisonAnswer();
+}
+
+function collectMonitorComparisonRows() {
+    return Array.from(document.querySelectorAll(".monitor-entry"), row => {
+        const monitor = {};
+        row.querySelectorAll("[data-monitor-field]").forEach(input => {
+            monitor[input.dataset.monitorField] = input.value.trim();
+        });
+        return monitor;
+    });
+}
+
+function validateMonitorComparisonRows(rows) {
+    if (rows.length !== 3) return "Потрібно заповнити дані рівно для трьох моніторів.";
+    for (let index = 0; index < rows.length; index += 1) {
+        const monitor = rows[index];
+        const monitorNumber = index + 1;
+        if (monitorComparisonFields.some(field => !monitor[field])) {
+            return `Заповни всі шість полів для монітора ${monitorNumber}.`;
+        }
+        if (!/^\d+(?:[.,]\d+)?$/.test(monitor.diagonal) || Number(monitor.diagonal.replace(",", ".")) <= 0) {
+            return `Для монітора ${monitorNumber} вкажи додатну діагональ у дюймах.`;
+        }
+        if (!/^\d+(?:[.,]\d+)?$/.test(monitor.response_time) || Number(monitor.response_time.replace(",", ".")) <= 0) {
+            return `Для монітора ${monitorNumber} вкажи додатний час реакції в мілісекундах.`;
+        }
+        if (!/^[1-9]\d{1,4}\s*[x×]\s*[1-9]\d{1,4}$/i.test(monitor.resolution)) {
+            return `Для монітора ${monitorNumber} введи роздільність у форматі 1920 × 1080.`;
+        }
+    }
+    const modelNames = rows.map(row => row.model.trim().replace(/\s+/g, " ").toLocaleLowerCase());
+    if (new Set(modelNames).size !== modelNames.length) return "Вкажи три різні моделі моніторів.";
+    return "";
+}
+
+function updateMonitorComparisonAnswer() {
+    const rows = collectMonitorComparisonRows();
+    const answer = JSON.stringify({monitors: rows});
+    const answerInput = document.getElementById("answer-input");
+    const task = tasksList[currentTaskIndex];
+    if (answerInput) answerInput.value = answer;
+    if (task && task.task_type === "monitor_comparison_table") task.last_answer = answer;
+
+    const status = document.getElementById("monitor-comparison-status");
+    if (status) {
+        const filledFields = rows.reduce((count, row) => count + monitorComparisonFields.filter(field => row[field]).length, 0);
+        status.textContent = filledFields === 18
+            ? "Усі поля заповнені. Перевір дані та надішли таблицю."
+            : `Заповнено ${filledFields} із 18 полів.`;
+    }
+}
+
 function showFeedback(isCorrect, message, hint) {
     const feedbackBox = document.getElementById("feedback-box");
     const icon = document.getElementById("feedback-icon");
@@ -3339,6 +3427,15 @@ async function handleAnswerSubmit(e) {
     if (task.task_type === "coordinate_plane_point" && !currentCoordinatePlaneState.selectedPoint) {
         showFeedback(false, "Спочатку постав точку на координатній площині.", "Натисни на потрібний перетин ліній сітки");
         return;
+    }
+
+    if (task.task_type === "monitor_comparison_table") {
+        const validationMessage = validateMonitorComparisonRows(collectMonitorComparisonRows());
+        if (validationMessage) {
+            showFeedback(false, validationMessage, "Перевір усі значення у трьох рядках таблиці.");
+            return;
+        }
+        updateMonitorComparisonAnswer();
     }
 
     const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));
