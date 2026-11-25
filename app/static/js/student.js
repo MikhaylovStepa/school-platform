@@ -7,6 +7,8 @@ let currentTaskIndex = 0;
 let currentUser = null;
 let heartbeatInterval = null;
 let currentSlideIndex = 0;
+let fractionFactorReductionState = null;
+let factorOutCommonState = null;
 
 const slidesData8 = [
     {
@@ -1677,6 +1679,169 @@ function updateMixedFractionSync() {
     }
 }
 
+function setupFractionFactorReduction(task, options) {
+    if (!fractionFactorReductionState || fractionFactorReductionState.taskId !== task.id) {
+        fractionFactorReductionState = {
+            taskId: task.id,
+            initialNumerator: [...(options.numerator_factors || [])],
+            initialDenominator: [...(options.denominator_factors || [])],
+            numerator: [...(options.numerator_factors || [])],
+            denominator: [...(options.denominator_factors || [])],
+            steps: [],
+            selectedNumerator: null,
+            selectedDenominator: null
+        };
+    }
+    renderFractionFactorReduction();
+}
+
+function renderFractionFactorReduction() {
+    const state = fractionFactorReductionState;
+    if (!state) return;
+    const top = document.getElementById("fraction-reduction-numerator-factors");
+    const bottom = document.getElementById("fraction-reduction-denominator-factors");
+    const status = document.getElementById("fraction-reduction-status");
+    const history = document.getElementById("fraction-reduction-history");
+    const divisorInput = document.getElementById("fraction-reduction-divisor");
+    if (!top || !bottom || !status || !history) return;
+
+    const renderFactors = (container, factors, side, selectedIndex) => {
+        container.replaceChildren();
+        if (!factors.length) {
+            const one = document.createElement("span");
+            one.className = "px-2 py-1 font-mono font-black text-slate-500";
+            one.textContent = "1";
+            container.appendChild(one);
+            return;
+        }
+        factors.forEach((factor, index) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = String(factor);
+            button.setAttribute("aria-label", `${side === "numerator" ? "Чисельник" : "Знаменник"}, множник ${factor}`);
+            button.className = index === selectedIndex
+                ? "min-w-12 rounded-xl border-2 border-indigo-600 bg-indigo-600 px-3 py-2 font-mono text-lg font-black text-white shadow"
+                : "min-w-12 rounded-xl border-2 border-indigo-200 bg-indigo-50 px-3 py-2 font-mono text-lg font-black text-indigo-900 hover:bg-indigo-100";
+            button.disabled = Boolean(tasksList[currentTaskIndex]?.is_solved);
+            button.addEventListener("click", () => selectFractionReductionFactor(side, index));
+            container.appendChild(button);
+            if (index < factors.length - 1) {
+                const times = document.createElement("span");
+                times.className = "self-center font-bold text-slate-400";
+                times.textContent = "·";
+                container.appendChild(times);
+            }
+        });
+    };
+
+    renderFactors(top, state.numerator, "numerator", state.selectedNumerator);
+    renderFactors(bottom, state.denominator, "denominator", state.selectedDenominator);
+    if (divisorInput && tasksList[currentTaskIndex]?.id === state.taskId) divisorInput.value = "";
+    status.textContent = state.selectedNumerator !== null && state.selectedDenominator !== null
+        ? "Введи число, на яке хочеш поділити обидва вибрані множники."
+        : "Обери по одному множнику в чисельнику та знаменнику.";
+    history.replaceChildren();
+    state.steps.forEach((step, index) => {
+        const row = document.createElement("p");
+        row.textContent = `Крок ${index + 1}: вибрані множники ${step.numerator_factor} і ${step.denominator_factor} поділено на ${step.divisor}.`;
+        history.appendChild(row);
+    });
+}
+
+function selectFractionReductionFactor(side, index) {
+    const task = tasksList[currentTaskIndex];
+    const state = fractionFactorReductionState;
+    if (!state || task?.is_solved) return;
+    const key = side === "numerator" ? "selectedNumerator" : "selectedDenominator";
+    state[key] = state[key] === index ? null : index;
+    renderFractionFactorReduction();
+}
+
+async function reportInvalidFractionReductionStep(divisor) {
+    const task = tasksList[currentTaskIndex];
+    const state = fractionFactorReductionState;
+    if (!task || !state || task.is_solved) return;
+    const numeratorIndex = state.selectedNumerator;
+    const denominatorIndex = state.selectedDenominator;
+    const payload = {
+        type: "fraction_factor_reduction",
+        action: "invalid_step",
+        numerator_index: numeratorIndex,
+        denominator_index: denominatorIndex,
+        numerator_factor: numeratorIndex === null ? null : state.numerator[numeratorIndex],
+        denominator_factor: denominatorIndex === null ? null : state.denominator[denominatorIndex],
+        divisor: Number.isFinite(divisor) ? divisor : null
+    };
+    const submitted = JSON.stringify(payload);
+    try {
+        const response = await fetch("/api/tasks/submit", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                user_id: currentUser.user_id,
+                task_id: task.id,
+                submitted_answer: submitted,
+                room_code: currentRoomCode
+            })
+        });
+        const result = await response.json();
+        task.attempts_count = (task.attempts_count || 0) + 1;
+        task.last_answer = submitted;
+        task.last_is_correct = false;
+        document.getElementById("task-attempts-indicator").textContent = `Спроб: ${task.attempts_count}`;
+        showFeedback(false, "Цей крок не зараховано. Перевір обрані множники та дільник.", result.hint);
+        renderTaskNavPills();
+    } catch (error) {
+        console.error(error);
+        showFeedback(false, "Не вдалося записати спробу. Спробуй ще раз.", null);
+    }
+}
+
+function applyFractionFactorReduction() {
+    const task = tasksList[currentTaskIndex];
+    const state = fractionFactorReductionState;
+    if (!task || !state || task.is_solved) return;
+    const divisorValue = document.getElementById("fraction-reduction-divisor")?.value;
+    const divisor = divisorValue === "" || divisorValue === undefined ? NaN : Number(divisorValue);
+    const numeratorIndex = state.selectedNumerator;
+    const denominatorIndex = state.selectedDenominator;
+    const validSelection = numeratorIndex !== null && denominatorIndex !== null
+        && numeratorIndex < state.numerator.length && denominatorIndex < state.denominator.length;
+    if (!validSelection || !Number.isInteger(divisor) || divisor <= 1 || divisor > 99
+        || state.numerator[numeratorIndex] % divisor !== 0 || state.denominator[denominatorIndex] % divisor !== 0) {
+        reportInvalidFractionReductionStep(divisor);
+        return;
+    }
+
+    const numeratorFactor = state.numerator[numeratorIndex];
+    const denominatorFactor = state.denominator[denominatorIndex];
+    state.steps.push({
+        numerator_index: numeratorIndex,
+        denominator_index: denominatorIndex,
+        numerator_factor: numeratorFactor,
+        denominator_factor: denominatorFactor,
+        divisor
+    });
+    state.numerator[numeratorIndex] = numeratorFactor / divisor;
+    state.denominator[denominatorIndex] = denominatorFactor / divisor;
+    state.numerator = state.numerator.filter(factor => factor !== 1);
+    state.denominator = state.denominator.filter(factor => factor !== 1);
+    state.selectedNumerator = null;
+    state.selectedDenominator = null;
+    renderFractionFactorReduction();
+    document.getElementById("fraction-reduction-status").textContent = "Крок виконано. Обери наступну пару або перевір кінцеву відповідь.";
+}
+
+function setupFactorOutCommon(task) {
+    if (!factorOutCommonState || factorOutCommonState.taskId !== task.id) {
+        factorOutCommonState = { taskId: task.id, result: "" };
+    }
+    const resultInput = document.getElementById("factor-out-result-input");
+    if (!resultInput) return;
+    resultInput.value = factorOutCommonState.result;
+    resultInput.oninput = () => { factorOutCommonState.result = resultInput.value; };
+}
+
 function fractionKeypadPress(val) {
     const task = tasksList[currentTaskIndex];
     if (task && task.is_solved) return;
@@ -1887,6 +2052,8 @@ function renderActiveTask() {
     const numberLineContainer = document.getElementById("number-line-container");
     const coordinatePlaneContainer = document.getElementById("coordinate-plane-container");
     const monitorComparisonContainer = document.getElementById("monitor-comparison-container");
+    const fractionFactorReductionContainer = document.getElementById("fraction-factor-reduction-container");
+    const factorOutContainer = document.getElementById("factor-out-container");
     const answerForm = document.getElementById("answer-form");
     const feedbackBox = document.getElementById("feedback-box");
     const activeCard = document.getElementById("active-task-card");
@@ -1901,6 +2068,8 @@ function renderActiveTask() {
     if (numberLineContainer) numberLineContainer.classList.add("hidden");
     if (coordinatePlaneContainer) coordinatePlaneContainer.classList.add("hidden");
     if (monitorComparisonContainer) monitorComparisonContainer.classList.add("hidden");
+    if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.add("hidden");
+    if (factorOutContainer) factorOutContainer.classList.add("hidden");
     if (answerForm) answerForm.classList.replace("max-w-5xl", "max-w-md");
     if (choiceContainer) choiceContainer.classList.add("hidden");
     if (mixedFractionContainer) mixedFractionContainer.classList.add("hidden");
@@ -1954,11 +2123,29 @@ function renderActiveTask() {
     const isCoordinatePlaneRead = (task.task_type === "coordinate_plane_read");
     const isCoordinatePlanePoint = (task.task_type === "coordinate_plane_point");
     const isMonitorComparison = task.task_type === "monitor_comparison_table";
+    const isFractionFactorReduction = task.task_type === "fraction_factor_reduction";
+    const isFactorOutCommon = task.task_type === "factor_out_common";
     const isMixedFraction = (task.task_type === "mixed_fraction");
     const isFractionInput = ((task.task_type === "fraction_input") || (currentRoomCode === "math-6-fractions-sr1" && task.task_order >= 1 && task.task_order <= 5) || (currentRoomCode === "math-6-fraction-reduction" && task.task_order <= 10)) && !isFractionReductionGCD;
     const isDecimalInput = (task.task_type === "decimal_input") || (currentRoomCode === "math-6-fractions-sr3" && task.task_order >= 1 && task.task_order <= 10);
 
-    if (isChoice || isMultiChoice) {
+    if (isFractionFactorReduction) {
+        if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
+        if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.remove("hidden");
+        if (fractionKeypad) fractionKeypad.classList.add("hidden");
+        if (mathKeypad) mathKeypad.classList.add("hidden");
+        if (signToggleBtn) signToggleBtn.classList.add("hidden");
+        submitBtn.innerHTML = `<i class="fa-solid fa-check"></i><span>Перевірити результат</span>`;
+        setupFractionFactorReduction(task, options || {});
+    } else if (isFactorOutCommon) {
+        if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
+        if (factorOutContainer) factorOutContainer.classList.remove("hidden");
+        if (fractionKeypad) fractionKeypad.classList.add("hidden");
+        if (mathKeypad) mathKeypad.classList.add("hidden");
+        if (signToggleBtn) signToggleBtn.classList.add("hidden");
+        submitBtn.innerHTML = `<i class="fa-solid fa-check"></i><span>Перевірити</span>`;
+        setupFactorOutCommon(task);
+    } else if (isChoice || isMultiChoice) {
         choiceContainer.classList.remove("hidden");
         choiceContainer.innerHTML = "";
         if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
@@ -3493,7 +3680,32 @@ async function handleAnswerSubmit(e) {
     }
 
     const input = document.getElementById("answer-input");
-    const answer = (input.value || task.last_answer || "").trim();
+    let answer = "";
+    if (task.task_type === "fraction_factor_reduction") {
+        const state = fractionFactorReductionState;
+        if (!state || state.taskId !== task.id) {
+            showFeedback(false, "Не вдалося зібрати кроки скорочення.", "Почни з вибору множників у чисельнику та знаменнику.");
+            return;
+        }
+        answer = JSON.stringify({
+            type: "fraction_factor_reduction",
+            action: "final",
+            initial_numerator: state.initialNumerator,
+            initial_denominator: state.initialDenominator,
+            numerator: state.numerator,
+            denominator: state.denominator,
+            steps: state.steps
+        });
+    } else if (task.task_type === "factor_out_common") {
+        const result = document.getElementById("factor-out-result-input")?.value.trim() || "";
+        if (!result) {
+            showFeedback(false, "Введи повний результат винесення множника.", "Знайди спільний множник і запиши інші множники в дужках.");
+            return;
+        }
+        answer = JSON.stringify({ type: "factor_out_common", result });
+    } else {
+        answer = (input.value || task.last_answer || "").trim();
+    }
     if (!answer) {
         showFeedback(false, "Будь ласка, оберіть один із варіантів відповіді!", null);
         return;

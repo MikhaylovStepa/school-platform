@@ -1,5 +1,6 @@
 import re
 import json
+import math
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -92,7 +93,117 @@ def check_monitor_comparison_table(submitted: str) -> bool:
 
     return len(set(model_names)) == 3
 
-def check_answer_match(submitted: str, correct_spec: str) -> bool:
+def parse_structured_answer(submitted: str):
+    if len(submitted) > 8192:
+        return None
+    try:
+        payload = json.loads(submitted)
+    except (TypeError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+def check_fraction_factor_reduction(submitted: str, task_options: dict) -> bool:
+    payload = parse_structured_answer(submitted)
+    if not payload or payload.get("type") != "fraction_factor_reduction" or payload.get("action") != "final":
+        return False
+    if set(payload) != {"type", "action", "initial_numerator", "initial_denominator", "numerator", "denominator", "steps"}:
+        return False
+
+    initial_numerator = task_options.get("numerator_factors")
+    initial_denominator = task_options.get("denominator_factors")
+    if not isinstance(initial_numerator, list) or not isinstance(initial_denominator, list):
+        return False
+    if not isinstance(payload["initial_numerator"], list) or not isinstance(payload["initial_denominator"], list):
+        return False
+    if not (2 <= len(initial_numerator) <= 3 and 2 <= len(initial_denominator) <= 3):
+        return False
+    if not all(type(factor) is int and 2 <= factor <= 99 for factor in initial_numerator + initial_denominator):
+        return False
+    if not all(type(factor) is int for factor in payload["initial_numerator"] + payload["initial_denominator"]):
+        return False
+    if payload["initial_numerator"] != initial_numerator or payload["initial_denominator"] != initial_denominator:
+        return False
+
+    numerator = initial_numerator[:]
+    denominator = initial_denominator[:]
+    steps = payload.get("steps")
+    if not isinstance(steps, list) or len(steps) > 20:
+        return False
+
+    for step in steps:
+        if not isinstance(step, dict) or set(step) != {
+            "numerator_index", "denominator_index", "numerator_factor", "denominator_factor", "divisor"
+        }:
+            return False
+        ni = step.get("numerator_index")
+        di = step.get("denominator_index")
+        divisor = step.get("divisor")
+        if any(type(step.get(field)) is not int for field in (
+            "numerator_index", "denominator_index", "numerator_factor", "denominator_factor", "divisor"
+        )):
+            return False
+        if not (0 <= ni < len(numerator) and 0 <= di < len(denominator)):
+            return False
+        top_factor, bottom_factor = numerator[ni], denominator[di]
+        if step.get("numerator_factor") != top_factor or step.get("denominator_factor") != bottom_factor:
+            return False
+        if divisor <= 1 or divisor > 99 or top_factor % divisor or bottom_factor % divisor:
+            return False
+
+        new_top, new_bottom = top_factor // divisor, bottom_factor // divisor
+        numerator[ni] = new_top
+        denominator[di] = new_bottom
+        numerator = [factor for factor in numerator if factor != 1]
+        denominator = [factor for factor in denominator if factor != 1]
+
+    def valid_factors(factors):
+        return (
+            isinstance(factors, list)
+            and len(factors) <= 3
+            and all(type(factor) is int and 2 <= factor <= 99 for factor in factors)
+        )
+
+    if payload.get("numerator") != numerator or payload.get("denominator") != denominator:
+        return False
+    if not valid_factors(numerator) or not valid_factors(denominator):
+        return False
+
+    numerator_product = math.prod(numerator)
+    denominator_product = math.prod(denominator)
+    return math.gcd(numerator_product, denominator_product) == 1
+
+def normalize_factor_expression(value):
+    if not isinstance(value, str):
+        return ""
+    return re.sub(r"\s+", "", value.casefold().replace("·", "").replace("*", ""))
+
+def check_factor_out_answer(submitted: str, task_options: dict) -> bool:
+    payload = parse_structured_answer(submitted)
+    if not payload or set(payload) != {"type", "result"}:
+        return False
+    if payload.get("type") != "factor_out_common":
+        return False
+    result = payload.get("result")
+    if not isinstance(result, str) or len(result) > 160:
+        return False
+    expected_result = task_options.get("expected_result")
+    if not isinstance(expected_result, str) or not expected_result:
+        return False
+    return normalize_factor_expression(result) == normalize_factor_expression(expected_result)
+
+def task_feedback_hint(task_type: str) -> str:
+    if task_type == "fraction_factor_reduction":
+        return "Обирай спільний дільник для одного множника чисельника й одного множника знаменника; продовжуй, доки добутки не стануть взаємно простими."
+    if task_type == "factor_out_common":
+        return "Знайди число, що повторюється в обох числових добутках, запиши інші множники в дужках і перевір результат множенням."
+    return "Перечитай правило теми, перевір кожен крок і спробуй ще раз."
+
+def check_answer_match(submitted: str, correct_spec: str, task_type: Optional[str] = None, task_options: Optional[dict] = None) -> bool:
+    task_options = task_options if isinstance(task_options, dict) else {}
+    if task_type == "fraction_factor_reduction":
+        return check_fraction_factor_reduction(submitted, task_options)
+    if task_type == "factor_out_common":
+        return check_factor_out_answer(submitted, task_options)
     if correct_spec.strip() == "MONITOR_COMPARISON_TABLE":
         return check_monitor_comparison_table(submitted)
 
@@ -385,6 +496,8 @@ def get_topic_tasks(room_code: str, user_id: Optional[int] = None, db: Session =
         
         task_type = t.task_type
         options = t.options_json
+        if task_type == "factor_out_common":
+            options = json.dumps({"mode": "factor_out_common"}, ensure_ascii=False)
 
         # Ensure multi-number prime factorization tasks for GCD and LCM have proper options
         if topic.slug == "math-6-gcd-lcm" or topic.room_code == "math-6-gcd-lcm":
@@ -406,7 +519,7 @@ def get_topic_tasks(room_code: str, user_id: Optional[int] = None, db: Session =
             "task_order": t.task_order,
             "question": t.question,
             "task_type": task_type,
-            "hint": t.hint,
+            "hint": task_feedback_hint(task_type),
             "media_url": t.media_url,
             "options": options,
             "attempts_count": user_state["attempts_count"],
@@ -441,7 +554,11 @@ async def submit_task_answer(req: SubmitAnswerRequest, db: Session = Depends(get
         raise HTTPException(status_code=404, detail="Користувача не знайдено")
 
     raw_submitted = req.submitted_answer.strip()
-    is_correct = check_answer_match(raw_submitted, task.correct_answer)
+    try:
+        task_options = json.loads(task.options_json) if task.options_json else {}
+    except (TypeError, ValueError):
+        task_options = {}
+    is_correct = check_answer_match(raw_submitted, task.correct_answer, task.task_type, task_options)
 
     # Previous attempt count
     prev_attempts_count = db.query(TaskAttempt).filter_by(user_id=user.id, task_id=task.id).count()
@@ -507,7 +624,7 @@ async def submit_task_answer(req: SubmitAnswerRequest, db: Session = Depends(get
     return {
         "is_correct": is_correct,
         "attempt_number": attempt_num,
-        "hint": task.hint if not is_correct else None,
+        "hint": task_feedback_hint(task.task_type) if not is_correct else None,
         "message": message,
         "solved_count": solved_count,
         "total_tasks": total_tasks

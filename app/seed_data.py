@@ -7074,6 +7074,91 @@ $$\\text{SSD / HDD (Збережений файл)} \\longrightarrow \\text{RAM 
         db.refresh(topic)
         return topic
 
+    fraction_factor_reduction_topic = upsert_new_topic(
+        subject.id,
+        "math-6-fraction-factor-reduction",
+        "Скорочення дробів за множниками",
+        "math-6-fraction-factor-reduction",
+        "10 інтерактивних завдань: вибирай множники чисельника й знаменника, скорочуй на спільний дільник і продовжуй до нескоротного дробу.",
+        """### Скорочення дробів за множниками
+
+У чисельнику й знаменнику подані множники. Натисни по одному множнику в кожній частині дробу, введи спільний дільник і скороти їх на одне й те саме число. Множник, що став одиницею, зникає. Повторюй, доки в добутках не залишиться спільних дільників, крім 1.
+""",
+        33
+    )
+    fraction_factor_reduction_tasks = [
+        ((6, 35), (12, 7)),
+        ((20, 7), (10, 49)),
+        ((8, 25), (75, 16)),
+        ((15, 17), (51, 45)),
+        ((9, 25), (18, 75)),
+        ((12, 17), (36, 51)),
+        ((11, 24), (99, 36)),
+        ((12, 7), (4, 21)),
+        ((7, 44), (14, 11)),
+        ((28, 15), (7, 45))
+    ]
+    fraction_factor_reduction_data = []
+    for order, (numerator_factors, denominator_factors) in enumerate(fraction_factor_reduction_tasks, start=1):
+        fraction_text = (
+            "\\frac{" + " · ".join(map(str, numerator_factors)) + "}{"
+            + " · ".join(map(str, denominator_factors)) + "}"
+        )
+        fraction_factor_reduction_data.append({
+            "task_order": order,
+            "question": f"Скороти дріб, послідовно ділячи вибрані множники на спільні дільники:\n{fraction_text}",
+            "task_type": "fraction_factor_reduction",
+            "correct_answer": "FACTOR_REDUCTION_FINAL_STATE",
+            "options_json": json.dumps({
+                "mode": "fraction_factor_reduction",
+                "numerator_factors": list(numerator_factors),
+                "denominator_factors": list(denominator_factors)
+            }, ensure_ascii=False),
+            "hint": "Знайди спільний дільник серед множників чисельника й знаменника та діли обидва на те саме число."
+        })
+    upsert_topic_tasks(db, fraction_factor_reduction_topic.id, fraction_factor_reduction_data)
+
+    factor_out_topic = upsert_new_topic(
+        subject.id,
+        "math-6-factor-out",
+        "Винесення спільного множника за дужки",
+        "math-6-factor-out",
+        "10 суто числових завдань: знайди спільний множник у сумі добутків і запиши результат у вигляді добутку з дужками.",
+        """### Винесення спільного множника за дужки
+
+У цих завданнях усі вирази складаються лише з чисел. Кожен доданок записаний як добуток двох чисел. Знайди множник, що повторюється в обох добутках, запиши його перед дужками, а інші множники — у дужках. Перевір себе, розкривши дужки множенням.
+""",
+        34
+    )
+    factor_out_examples = [
+        ("14 * 43 + 7 * 14", "14", "43+7"),
+        ("6 * 25 + 13 * 6", "6", "25+13"),
+        ("9 * 18 + 18 * 12", "18", "9+12"),
+        ("24 * 5 + 7 * 24", "24", "5+7"),
+        ("11 * 15 + 15 * 4", "15", "11+4"),
+        ("8 * 17 + 3 * 8", "8", "17+3"),
+        ("21 * 6 + 6 * 19", "6", "21+19"),
+        ("12 * 13 + 5 * 12", "12", "13+5"),
+        ("7 * 32 + 32 * 9", "32", "7+9"),
+        ("16 * 8 + 5 * 16", "16", "8+5")
+    ]
+    factor_out_data = []
+    for order, (expression, common_factor, inside) in enumerate(factor_out_examples, start=1):
+        factor_out_data.append({
+            "task_order": order,
+            "question": f"Винеси спільний множник за дужки: {expression}",
+            "task_type": "factor_out_common",
+            "correct_answer": "FACTOR_OUT_COMMON",
+            "options_json": json.dumps({
+                "mode": "factor_out_common",
+                "expression": expression,
+                "expected_inside": inside,
+                "expected_result": f"{common_factor} * ({inside})"
+            }, ensure_ascii=False),
+            "hint": "Знайди число, що повторюється в обох добутках, і запиши інші множники в дужках."
+        })
+    upsert_topic_tasks(db, factor_out_topic.id, factor_out_data)
+
     output_devices_theory = """### Практична робота: Пристрої виведення — монітори
 
 Монітор — пристрій виведення, який відображає текст, зображення та відео. Властивості моделей можна порівняти в інтернет-магазинах і каталогах техніки.

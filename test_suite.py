@@ -3,6 +3,7 @@ import unittest
 import uuid
 import json
 import re
+import math
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 import httpx
@@ -43,7 +44,7 @@ class TestSchoolPlatform(unittest.TestCase):
         
         math = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
         self.assertIsNotNone(math)
-        self.assertEqual(len(math["topics"]), 32)
+        self.assertEqual(len(math["topics"]), 34)
 
         expected_room_codes = {
             "math-6-add", "math-6-add-2", "math-6-add-3",
@@ -60,7 +61,8 @@ class TestSchoolPlatform(unittest.TestCase):
             "math-6-fractions-sr3", "math-6-fractions-add-sub",
             "math-6-fractions-prop", "math-6-fraction-reduction",
             "math-6-fraction-common-denom", "math-6-fraction-add-sub",
-            "math-6-coordinate-plane"
+            "math-6-coordinate-plane", "math-6-fraction-factor-reduction",
+            "math-6-factor-out"
         }
         actual_room_codes = {t["room_code"] for t in math["topics"]}
         self.assertTrue(expected_room_codes.issubset(actual_room_codes))
@@ -79,6 +81,10 @@ class TestSchoolPlatform(unittest.TestCase):
             elif topic["room_code"] == "math-6-fractions-prop":
                 self.assertEqual(topic["tasks_count"], 30)
             elif topic["room_code"] in ("math-6-fraction-common-denom", "math-6-fraction-add-sub"):
+                self.assertEqual(topic["tasks_count"], 10)
+            elif topic["room_code"] == "math-6-fraction-factor-reduction":
+                self.assertEqual(topic["tasks_count"], 10)
+            elif topic["room_code"] == "math-6-factor-out":
                 self.assertEqual(topic["tasks_count"], 10)
             else:
                 self.assertEqual(topic["tasks_count"], 20)
@@ -2487,7 +2493,7 @@ class TestSchoolPlatform(unittest.TestCase):
         coordinate_page = self.client.get("/room/math-6-coordinate-plane")
         self.assertEqual(coordinate_page.status_code, 200)
         self.assertIn('id="coordinate-plane-point-badge"', coordinate_page.text)
-        self.assertIn("20261118_1", coordinate_page.text)
+        self.assertIn("20261124_1", coordinate_page.text)
 
         db = SessionLocal()
         try:
@@ -2585,7 +2591,7 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertEqual(room_resp.status_code, 200)
         self.assertIn('id="monitor-comparison-container"', room_resp.text)
         self.assertEqual(room_resp.text.count('data-monitor-field="model"'), 3)
-        self.assertIn("20261118_1", room_resp.text)
+        self.assertIn("20261124_1", room_resp.text)
 
         tasks_resp = self.client.get(f"/api/tasks/topic/info-8-output-devices?user_id={user_id}")
         self.assertEqual(tasks_resp.status_code, 200)
@@ -2674,6 +2680,155 @@ class TestSchoolPlatform(unittest.TestCase):
         teacher_js = Path("app/static/js/teacher.js").read_text(encoding="utf-8")
         self.assertIn("monitor?.[field]", teacher_js)
         self.assertIn("escapeHtml(monitor?.[field]", teacher_js)
+
+    def test_37_math_6_factor_reduction_and_common_factor_cabinets(self):
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 6 класу (Множники)",
+            "device_id": f"test-factor-math-{uuid.uuid4()}",
+            "grade_level": 6,
+            "class_letter": "А"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        reduction_resp = self.client.get(f"/api/tasks/topic/math-6-fraction-factor-reduction?user_id={user_id}")
+        self.assertEqual(reduction_resp.status_code, 200)
+        reduction_tasks = reduction_resp.json()["tasks"]
+        self.assertEqual(len(reduction_tasks), 10)
+        self.assertTrue(all(task["task_type"] == "fraction_factor_reduction" for task in reduction_tasks))
+        all_factors = []
+        for task in reduction_tasks:
+            options = json.loads(task["options"])
+            numerator = options["numerator_factors"]
+            denominator = options["denominator_factors"]
+            self.assertEqual((len(numerator), len(denominator)), (2, 2))
+            factors = numerator + denominator
+            all_factors.extend(factors)
+            self.assertEqual(sum(factor < 10 for factor in factors), 1)
+
+            reduced_numerator = numerator[:]
+            reduced_denominator = denominator[:]
+            for numerator_index in range(len(reduced_numerator)):
+                for denominator_index in range(len(reduced_denominator)):
+                    common_divisor = math.gcd(
+                        reduced_numerator[numerator_index], reduced_denominator[denominator_index]
+                    )
+                    reduced_numerator[numerator_index] //= common_divisor
+                    reduced_denominator[denominator_index] //= common_divisor
+            reduced_numerator = [factor for factor in reduced_numerator if factor != 1]
+            reduced_denominator = [factor for factor in reduced_denominator if factor != 1]
+            self.assertIn((len(reduced_numerator), len(reduced_denominator)), ((1, 2), (2, 1)))
+            self.assertEqual(
+                math.gcd(math.prod(reduced_numerator), math.prod(reduced_denominator)), 1
+            )
+        self.assertEqual(sum(factor < 10 for factor in all_factors), 10)
+        self.assertEqual(sum(factor >= 10 for factor in all_factors), 30)
+        reduction_task = reduction_tasks[0]
+        reduction_options = json.loads(reduction_task["options"])
+        self.assertEqual(reduction_options["numerator_factors"], [6, 35])
+        self.assertEqual(reduction_options["denominator_factors"], [12, 11])
+        self.assertNotIn("2/3", reduction_task["hint"])
+
+        def submit(task, room_code, answer):
+            return self.client.post("/api/tasks/submit", json={
+                "user_id": user_id,
+                "task_id": task["id"],
+                "submitted_answer": json.dumps(answer, ensure_ascii=False),
+                "room_code": room_code
+            })
+
+        unreduced = submit(reduction_task, "math-6-fraction-factor-reduction", {
+            "type": "fraction_factor_reduction",
+            "action": "final",
+            "initial_numerator": [6, 35],
+            "initial_denominator": [12, 11],
+            "numerator": [6, 35],
+            "denominator": [12, 11],
+            "steps": []
+        })
+        self.assertEqual(unreduced.status_code, 200)
+        self.assertFalse(unreduced.json()["is_correct"])
+        self.assertNotIn("30", unreduced.json()["hint"])
+        self.assertNotIn("63", unreduced.json()["hint"])
+
+        invalid_step = submit(reduction_task, "math-6-fraction-factor-reduction", {
+            "type": "fraction_factor_reduction",
+            "action": "invalid_step",
+            "numerator_index": 0,
+            "denominator_index": 0,
+            "numerator_factor": 6,
+            "denominator_factor": 12,
+            "divisor": 5
+        })
+        self.assertEqual(invalid_step.status_code, 200)
+        self.assertFalse(invalid_step.json()["is_correct"])
+
+        reduced = submit(reduction_task, "math-6-fraction-factor-reduction", {
+            "type": "fraction_factor_reduction",
+            "action": "final",
+            "initial_numerator": [6, 35],
+            "initial_denominator": [12, 11],
+            "numerator": [35],
+            "denominator": [2, 11],
+            "steps": [{
+                "numerator_index": 0,
+                "denominator_index": 0,
+                "numerator_factor": 6,
+                "denominator_factor": 12,
+                "divisor": 6
+            }]
+        })
+        self.assertEqual(reduced.status_code, 200)
+        self.assertTrue(reduced.json()["is_correct"])
+
+        factor_resp = self.client.get(f"/api/tasks/topic/math-6-factor-out?user_id={user_id}")
+        self.assertEqual(factor_resp.status_code, 200)
+        factor_tasks = factor_resp.json()["tasks"]
+        self.assertEqual(len(factor_tasks), 10)
+        self.assertTrue(all(task["task_type"] == "factor_out_common" for task in factor_tasks))
+        self.assertTrue(all(
+            re.fullmatch(r"Винеси спільний множник за дужки: \d+ \* \d+ \+ \d+ \* \d+", task["question"])
+            for task in factor_tasks
+        ))
+        factor_task = factor_tasks[0]
+        self.assertEqual(factor_task["question"], "Винеси спільний множник за дужки: 14 * 43 + 7 * 14")
+        factor_options = json.loads(factor_task["options"])
+        self.assertEqual(factor_options, {"mode": "factor_out_common"})
+
+        wrong_result = submit(factor_task, "math-6-factor-out", {
+            "type": "factor_out_common", "result": "7*(43+7)"
+        })
+        self.assertFalse(wrong_result.json()["is_correct"])
+        self.assertNotIn("14*(43+7)", wrong_result.json()["hint"])
+
+        correct_factorization = submit(factor_task, "math-6-factor-out", {
+            "type": "factor_out_common",
+            "result": "14 * (43 + 7)"
+        })
+        self.assertTrue(correct_factorization.json()["is_correct"])
+
+        dashboard = self.client.get("/api/teacher/rooms/math-6-fraction-factor-reduction/dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        student = next(entry for entry in dashboard.json()["students"] if entry["user_id"] == user_id)
+        reduction_history = next(item for item in student["tasks_progress"] if item["task_order"] == 1)["history"]
+        self.assertEqual(len(reduction_history), 3, reduction_history)
+        self.assertIn('"action": "invalid_step"', reduction_history[1]["submitted_answer"])
+
+        factor_dashboard = self.client.get("/api/teacher/rooms/math-6-factor-out/dashboard")
+        self.assertEqual(factor_dashboard.status_code, 200)
+        factor_student = next(entry for entry in factor_dashboard.json()["students"] if entry["user_id"] == user_id)
+        factor_history = next(item for item in factor_student["tasks_progress"] if item["task_order"] == 1)["history"]
+        self.assertEqual(len(factor_history), 2)
+
+        reduction_room = self.client.get("/room/math-6-fraction-factor-reduction")
+        factor_room = self.client.get("/room/math-6-factor-out")
+        self.assertEqual(reduction_room.status_code, 200)
+        self.assertEqual(factor_room.status_code, 200)
+        self.assertIn('id="fraction-factor-reduction-container"', reduction_room.text)
+        self.assertIn('id="factor-out-container"', factor_room.text)
+        self.assertNotIn('id="factor-out-inside-input"', factor_room.text)
+        self.assertNotIn("Які числа залишаться в дужках?", factor_room.text)
+        self.assertIn('placeholder="Наприклад: 14 * (43 + 7)"', factor_room.text)
 
 if __name__ == "__main__":
     unittest.main()
