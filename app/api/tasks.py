@@ -172,6 +172,58 @@ def check_fraction_factor_reduction(submitted: str, task_options: dict) -> bool:
     denominator_product = math.prod(denominator)
     return math.gcd(numerator_product, denominator_product) == 1
 
+def parse_positive_fraction(value):
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"\s*(\d+)\s*/\s*(\d+)\s*", value)
+    if not match:
+        return None
+    numerator, denominator = int(match.group(1)), int(match.group(2))
+    if denominator == 0:
+        return None
+    return numerator, denominator
+
+def check_fraction_multiplication(submitted: str, task_options: dict) -> bool:
+    payload = parse_structured_answer(submitted)
+    mode = task_options.get("mode")
+    if not payload or payload.get("type") != "fraction_multiplication":
+        return False
+
+    expected_numerator = task_options.get("product_numerator")
+    expected_denominator = task_options.get("product_denominator")
+    expected_gcd = math.gcd(expected_numerator, expected_denominator) if (
+        type(expected_numerator) is int and type(expected_denominator) is int and expected_denominator > 0
+    ) else None
+    if not expected_gcd:
+        return False
+
+    result = parse_positive_fraction(payload.get("result"))
+    if not result or result != (expected_numerator // expected_gcd, expected_denominator // expected_gcd):
+        return False
+
+    if mode == "multiply_then_reduce":
+        if set(payload) != {"type", "product", "gcd", "result"}:
+            return False
+        product = parse_positive_fraction(payload.get("product"))
+        gcd_numbers = [int(value) for value in re.findall(r"\d+", str(payload.get("gcd", "")))]
+        if not gcd_numbers:
+            return False
+        submitted_gcd = math.prod(gcd_numbers)
+        return product == (expected_numerator, expected_denominator) and submitted_gcd == expected_gcd
+
+    if mode == "cross_cancel_then_multiply":
+        if set(payload) != {"type", "action", "initial_numerator", "initial_denominator", "numerator", "denominator", "steps", "result"}:
+            return False
+        reduction_payload = dict(payload)
+        reduction_payload["type"] = "fraction_factor_reduction"
+        reduction_payload.pop("result")
+        reduction_options = {
+            "numerator_factors": task_options.get("numerator_factors"),
+            "denominator_factors": task_options.get("denominator_factors")
+        }
+        return check_fraction_factor_reduction(json.dumps(reduction_payload), reduction_options)
+    return False
+
 def normalize_factor_expression(value):
     if not isinstance(value, str):
         return ""
@@ -192,6 +244,8 @@ def check_factor_out_answer(submitted: str, task_options: dict) -> bool:
     return normalize_factor_expression(result) == normalize_factor_expression(expected_result)
 
 def task_feedback_hint(task_type: str) -> str:
+    if task_type == "fraction_multiplication":
+        return "Для 1–5 спочатку перемнож чисельники й знаменники, знайди НСД та скороти дріб. Для 6–10 спершу скороти множники навхрест, а тоді перемнож те, що залишилося."
     if task_type == "fraction_factor_reduction":
         return "Обирай спільний дільник для одного множника чисельника й одного множника знаменника; продовжуй, доки добутки не стануть взаємно простими."
     if task_type == "factor_out_common":
@@ -200,6 +254,8 @@ def task_feedback_hint(task_type: str) -> str:
 
 def check_answer_match(submitted: str, correct_spec: str, task_type: Optional[str] = None, task_options: Optional[dict] = None) -> bool:
     task_options = task_options if isinstance(task_options, dict) else {}
+    if task_type == "fraction_multiplication":
+        return check_fraction_multiplication(submitted, task_options)
     if task_type == "fraction_factor_reduction":
         return check_fraction_factor_reduction(submitted, task_options)
     if task_type == "factor_out_common":

@@ -9,6 +9,7 @@ let heartbeatInterval = null;
 let currentSlideIndex = 0;
 let fractionFactorReductionState = null;
 let factorOutCommonState = null;
+const confirmedFractionProducts = {};
 
 const slidesData8 = [
     {
@@ -609,6 +610,109 @@ const slidesData8Hardware = [
     }
 ];
 
+const slidesData8ModernComputers = [
+    {
+        num: 1,
+        title: "Види сучасних комп’ютерів",
+        content: `<div class="text-center mb-4"><div class="text-indigo-400 text-sm font-semibold uppercase tracking-wider mb-1">Інформатика • 8 клас • § 3.4</div><h3 class="text-2xl sm:text-3xl font-black text-white">Від смартфона до суперкомп’ютера</h3></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-center text-sm"><div class="p-4 rounded-2xl bg-indigo-900/40 border border-indigo-400/30">🖥️ <strong class="text-indigo-200">Персональні ПК</strong><p class="text-xs text-slate-300 mt-1">Задачі окремого користувача</p></div><div class="p-4 rounded-2xl bg-blue-900/40 border border-blue-400/30">🗄️ <strong class="text-blue-200">Сервери</strong><p class="text-xs text-slate-300 mt-1">Мережеві послуги для багатьох</p></div><div class="p-4 rounded-2xl bg-amber-900/40 border border-amber-400/30">⚡ <strong class="text-amber-200">Суперкомп’ютери</strong><p class="text-xs text-slate-300 mt-1">Складні обчислення й моделювання</p></div><div class="p-4 rounded-2xl bg-emerald-900/40 border border-emerald-400/30">🤖 <strong class="text-emerald-200">Вбудовані системи</strong><p class="text-xs text-slate-300 mt-1">Керування пристроями</p></div></div>`
+    },
+    {
+        num: 2,
+        title: "Персональні комп’ютери та сервери",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-2xl bg-white/10 border border-white/10"><strong class="text-indigo-300">Персональний комп’ютер</strong><p class="text-slate-300 mt-2">Стаціонарний ПК або мобільний пристрій для побутових, навчальних і професійних задач. Приклади: офісний, домашній та ігровий комп’ютери, ноутбук, планшет, смартфон.</p></div><div class="p-4 rounded-2xl bg-white/10 border border-white/10"><strong class="text-blue-300">Сервер</strong><p class="text-slate-300 mt-2">Зберігає дані й надає мережеві послуги: електронну пошту, файли, вебсторінки та обчислення.</p><div class="mt-3 p-2 rounded-xl bg-slate-950/60 text-center text-xs">Запит користувача → сервер → відповідь мережею</div></div></div>`
+    },
+    {
+        num: 3,
+        title: "Суперкомп’ютери та FLOPS",
+        content: `<p class="text-sm text-slate-200 mb-3">Суперкомп’ютери поєднують величезну кількість обчислювальних ресурсів для задач, які звичайний ПК виконував би надто довго.</p><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center text-xs"><div class="p-3 rounded-xl bg-white/10">🌦️<strong class="block text-sky-300 mt-1">Погода й клімат</strong>Моделювання природних процесів</div><div class="p-3 rounded-xl bg-white/10">🔬<strong class="block text-indigo-300 mt-1">Наука</strong>Складні розрахунки та моделі</div><div class="p-3 rounded-xl bg-white/10">📈<strong class="block text-emerald-300 mt-1">Дані</strong>Опрацювання великих наборів</div></div><div class="mt-4 p-3 rounded-xl bg-indigo-900/40 border border-indigo-400/30 text-center text-sm"><strong class="text-indigo-200">FLOPS</strong> — кількість операцій із числами з рухомою крапкою за секунду. <strong>1 EFLOPS = 10¹⁸ FLOPS.</strong></div><p class="text-xs text-slate-400 mt-2">Приклад Frontier у вихідній презентації наведено зі станом даних на середину 2024 року.</p>`
+    },
+    {
+        num: 4,
+        title: "Вбудовані комп’ютери та IoT",
+        content: `<p class="text-sm text-slate-200 mb-4"><strong class="text-emerald-300">Вбудований комп’ютер</strong> — обчислювальна система, що керує роботою іншого пристрою. Вона може бути непомітною і не мати звичних монітора й клавіатури.</p><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs"><div class="p-3 rounded-xl bg-white/10">🧺<strong class="block mt-1">Побутова техніка</strong>пральна машина</div><div class="p-3 rounded-xl bg-white/10">🚗<strong class="block mt-1">Транспорт</strong>автомобіль</div><div class="p-3 rounded-xl bg-white/10">🦾<strong class="block mt-1">Робототехніка</strong>автоматизований механізм</div><div class="p-3 rounded-xl bg-white/10">🌱<strong class="block mt-1">IoT</strong>датчики й пристрої</div></div><p class="text-xs text-slate-300 mt-4">Інтернет речей (IoT) поєднує пристрої та датчики, що обмінюються даними й можуть автоматизувати процеси.</p>`
+    },
+    {
+        num: 5,
+        title: "Комп’ютери навколо нас",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"><div class="p-3 rounded-xl bg-indigo-900/30 border border-indigo-400/20"><strong class="text-indigo-300">Освіта</strong><p class="text-slate-300 mt-1">Онлайн-курси, електронні журнали, тести й навчальні програми.</p></div><div class="p-3 rounded-xl bg-rose-900/30 border border-rose-400/20"><strong class="text-rose-300">Медицина</strong><p class="text-slate-300 mt-1">Томографія, електронні записи, дистанційні консультації.</p></div><div class="p-3 rounded-xl bg-amber-900/30 border border-amber-400/20"><strong class="text-amber-300">Промисловість і бізнес</strong><p class="text-slate-300 mt-1">Проєктування виробів, роботи, банківські операції й облік.</p></div><div class="p-3 rounded-xl bg-emerald-900/30 border border-emerald-400/20"><strong class="text-emerald-300">Транспорт і сільське господарство</strong><p class="text-slate-300 mt-1">Навігація, керування рухом, точне землеробство.</p></div></div><p class="text-xs text-slate-300 mt-3">Також комп’ютери забезпечують державні онлайн-послуги, спілкування, медіа та розваги.</p>`
+    },
+    {
+        num: 6,
+        title: "Хмари, паралельні й периферійні обчислення",
+        content: `<div class="space-y-3 text-sm"><div class="p-3 rounded-xl bg-white/10"><strong class="text-sky-300">Хмарні сервіси</strong><p class="text-xs text-slate-300 mt-1">Віддалені сервери зберігають дані й виконують обчислення, доступні через мережу.</p></div><div class="p-3 rounded-xl bg-white/10"><strong class="text-indigo-300">Паралельні та розподілені обчислення</strong><p class="text-xs text-slate-300 mt-1">Кілька процесорів або комп’ютерів одночасно працюють над частинами спільної задачі.</p></div><div class="p-3 rounded-xl bg-white/10"><strong class="text-emerald-300">Edge (периферійні) обчислення</strong><p class="text-xs text-slate-300 mt-1">Дані опрацьовуються ближче до датчика чи пристрою, що їх створює; це може зменшити затримку передавання.</p></div></div>`
+    },
+    {
+        num: 7,
+        title: "ШІ, квантові обчислення й енергоефективність",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"><div class="p-3 rounded-xl bg-indigo-900/40 border border-indigo-400/20"><strong class="text-indigo-300">Штучний інтелект</strong><p class="text-slate-300 mt-1">Спеціалізовані прискорювачі допомагають ефективно аналізувати зображення, мовлення та дані.</p></div><div class="p-3 rounded-xl bg-violet-900/40 border border-violet-400/20"><strong class="text-violet-300">Квантові системи</strong><p class="text-slate-300 mt-1">Досліджуються для окремих класів задач і не замінюють усі звичайні комп’ютери.</p></div><div class="p-3 rounded-xl bg-emerald-900/40 border border-emerald-400/20"><strong class="text-emerald-300">Енергоефективність</strong><p class="text-slate-300 mt-1">Більше корисних обчислень за ту саму енергію, менше тепла й довший строк служби.</p></div></div><p class="text-sm text-slate-200 mt-4">Напрям розвитку обирають відповідно до задач, вартості, безпеки та впливу на довкілля.</p>`
+    },
+    {
+        num: 8,
+        title: "Підсумок: обирай комп’ютер за призначенням",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"><div class="p-3 rounded-xl bg-white/10"><strong class="text-indigo-300">Один користувач</strong><p class="text-slate-300 mt-1">Персональний комп’ютер</p></div><div class="p-3 rounded-xl bg-white/10"><strong class="text-blue-300">Мережеві послуги</strong><p class="text-slate-300 mt-1">Сервер</p></div><div class="p-3 rounded-xl bg-white/10"><strong class="text-amber-300">Надскладні обчислення</strong><p class="text-slate-300 mt-1">Суперкомп’ютер</p></div><div class="p-3 rounded-xl bg-white/10"><strong class="text-emerald-300">Керування окремим пристроєм</strong><p class="text-slate-300 mt-1">Вбудований комп’ютер</p></div></div><div class="mt-4 p-3 rounded-xl bg-slate-950/60 text-center text-sm text-slate-200">Подумай: який тип комп’ютера потрібен для шкільного вебсайту, прогнозу погоди та пральної машини?</div>`
+    },
+    {
+        num: 9,
+        title: "Пригадаємо: комп’ютери навколо нас",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-2xl bg-indigo-900/40 border border-indigo-400/30"><strong class="text-indigo-200">🏠 Удома</strong><p class="text-slate-300 mt-2">Навчання, ігри, відеозв’язок, покупки та керування розумними пристроями.</p></div><div class="p-4 rounded-2xl bg-sky-900/40 border border-sky-400/30"><strong class="text-sky-200">🏙️ Поза домом</strong><p class="text-slate-300 mt-2">Школа, лікарня, транспорт, магазин, банк і виробництво.</p></div></div><div class="mt-4 p-3 rounded-xl bg-slate-950/60 text-center text-sm">Чи завжди комп’ютер має клавіатуру й монітор?</div>`
+    },
+    {
+        num: 10,
+        title: "Стаціонарні ПК за призначенням",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-center"><div class="p-4 rounded-xl bg-white/10">🗂️<strong class="block text-blue-300 mt-1">Офісний</strong>Документи, таблиці, пошта й облік</div><div class="p-4 rounded-xl bg-white/10">🏡<strong class="block text-emerald-300 mt-1">Домашній</strong>Навчання, спілкування й мультимедіа</div><div class="p-4 rounded-xl bg-white/10">🎮<strong class="block text-rose-300 mt-1">Ігровий</strong>Ігри, графіка й високі вимоги до продуктивності</div></div><p class="text-sm text-slate-300 mt-4">Призначення впливає на добір процесора, пам’яті та інших компонентів.</p>`
+    },
+    {
+        num: 11,
+        title: "Мобільні комп’ютери",
+        content: `<div class="grid grid-cols-2 gap-3 text-xs"><div class="p-3 rounded-xl bg-indigo-900/30"><strong class="text-indigo-300">💻 Ноутбук</strong><p class="mt-1 text-slate-300">Портативний ПК із клавіатурою та екраном.</p></div><div class="p-3 rounded-xl bg-blue-900/30"><strong class="text-blue-300">⌨️ Нетбук</strong><p class="mt-1 text-slate-300">Компактний ноутбук для нескладних задач.</p></div><div class="p-3 rounded-xl bg-violet-900/30"><strong class="text-violet-300">📱 Планшет</strong><p class="mt-1 text-slate-300">Переважно сенсорне керування.</p></div><div class="p-3 rounded-xl bg-emerald-900/30"><strong class="text-emerald-300">📲 Смартфон</strong><p class="mt-1 text-slate-300">Мобільний телефон із функціями комп’ютера.</p></div></div>`
+    },
+    {
+        num: 12,
+        title: "Сервер — комп’ютер, що надає послуги",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-xl bg-white/10"><strong class="text-blue-300">Що робить сервер?</strong><ul class="mt-2 text-xs text-slate-300 space-y-1"><li>• Зберігає великі обсяги даних</li><li>• Надає пошту й мережеві сервіси</li><li>• Виконує складні обчислення</li><li>• Передає та захищає дані</li></ul></div><div class="p-4 rounded-xl bg-white/10"><strong class="text-indigo-300">Де використовують?</strong><p class="mt-2 text-xs text-slate-300">У шкільній мережі, в інтернет-провайдера, банку та на великих вебсайтах.</p><p class="mt-3 text-xs text-slate-400">Сервери різняться потужністю, конструкцією та кількістю процесорів.</p></div></div>`
+    },
+    {
+        num: 13,
+        title: "Frontier — приклад суперкомп’ютера",
+        content: `<div class="text-center"><div class="text-5xl mb-3">⚡</div><h3 class="text-2xl font-black text-amber-300">Frontier</h3><p class="text-sm text-slate-300 mt-2">Національна лабораторія Оук-Рідж, США</p></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 text-center text-xs"><div class="p-3 rounded-xl bg-amber-900/30 border border-amber-400/20"><strong class="text-amber-200">Понад 1 EFLOPS</strong><p class="mt-1 text-slate-300">Обчислювальна потужність</p></div><div class="p-3 rounded-xl bg-indigo-900/30 border border-indigo-400/20"><strong class="text-indigo-200">8 699 904 ядра</strong><p class="mt-1 text-slate-300">Комбіновані ядра CPU і GPU AMD</p></div></div><p class="text-xs text-slate-400 mt-3">Історичні відомості станом на середину 2024 року; рейтинг змінюється.</p>`
+    },
+    {
+        num: 14,
+        title: "Комп’ютерні експерименти в науці",
+        content: `<p class="text-sm text-slate-200 mb-4">Комп’ютери допомагають досліджувати процеси, які важко, дорого або небезпечно відтворити в реальності.</p><div class="grid grid-cols-2 gap-3 text-xs text-center"><div class="p-3 rounded-xl bg-white/10">🌪️<strong class="block text-sky-300">Природні процеси</strong></div><div class="p-3 rounded-xl bg-white/10">📊<strong class="block text-indigo-300">Великі масиви даних</strong></div><div class="p-3 rounded-xl bg-white/10">🧠<strong class="block text-violet-300">Штучний інтелект</strong></div><div class="p-3 rounded-xl bg-white/10">🛰️<strong class="block text-emerald-300">Супутникові зображення</strong></div></div>`
+    },
+    {
+        num: 15,
+        title: "Промисловість і бізнес",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-xl bg-amber-900/30 border border-amber-400/20"><strong class="text-amber-300">🏭 Виробництво</strong><ul class="mt-2 text-xs text-slate-300 space-y-1"><li>• Проєктування виробів</li><li>• Комп’ютерне моделювання</li><li>• Керування роботами</li><li>• Оптимізація процесів</li></ul></div><div class="p-4 rounded-xl bg-emerald-900/30 border border-emerald-400/20"><strong class="text-emerald-300">💳 Бізнес і фінанси</strong><ul class="mt-2 text-xs text-slate-300 space-y-1"><li>• Облік товарів і зарплат</li><li>• Банківські операції</li><li>• Онлайн-замовлення</li><li>• Робота з клієнтами</li></ul></div></div>`
+    },
+    {
+        num: 16,
+        title: "Комп’ютери в освіті",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-xl bg-indigo-900/30"><strong class="text-indigo-300">📚 Навчання</strong><p class="text-xs text-slate-300 mt-2">Онлайн-курси, віртуальні класи, тести, завдання й освітні програми.</p></div><div class="p-4 rounded-xl bg-blue-900/30"><strong class="text-blue-300">🗓️ Організація роботи</strong><p class="text-xs text-slate-300 mt-2">Електронні журнали, розклад, облік учнів, документи та спілкування.</p></div></div><div class="mt-4 p-3 rounded-xl bg-slate-950/60 text-center text-sm">Які комп’ютерні сервіси ви використовуєте на уроках?</div>`
+    },
+    {
+        num: 17,
+        title: "Комп’ютери в медицині",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-xl bg-rose-900/30"><strong class="text-rose-300">🩺 Для лікаря</strong><ul class="mt-2 text-xs text-slate-300 space-y-1"><li>• Електронні медичні записи</li><li>• Дистанційні консультації</li><li>• Аналіз результатів обстежень</li></ul></div><div class="p-4 rounded-xl bg-violet-900/30"><strong class="text-violet-300">🔬 Для досліджень</strong><ul class="mt-2 text-xs text-slate-300 space-y-1"><li>• Комп’ютерна томографія</li><li>• Магнітно-резонансна томографія</li><li>• Моделювання медичних даних</li></ul></div></div>`
+    },
+    {
+        num: 18,
+        title: "Транспорт і сільське господарство",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-xl bg-sky-900/30 border border-sky-400/20"><strong class="text-sky-300">🚙 Транспорт</strong><p class="text-xs text-slate-300 mt-2">Навігація, керування дорожнім рухом, відстеження вантажів і автономні транспортні засоби.</p></div><div class="p-4 rounded-xl bg-emerald-900/30 border border-emerald-400/20"><strong class="text-emerald-300">🌾 Сільське господарство</strong><p class="text-xs text-slate-300 mt-2">Точне землеробство, аналіз врожайності, керування технікою та контроль умов вирощування.</p></div></div>`
+    },
+    {
+        num: 19,
+        title: "Державні та повсякденні послуги",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-xl bg-blue-900/30"><strong class="text-blue-300">🏛️ Держава у смартфоні</strong><p class="text-xs text-slate-300 mt-2">Електронні заяви, цифрові документи, доступ до реєстрів і державні послуги онлайн.</p></div><div class="p-4 rounded-xl bg-amber-900/30"><strong class="text-amber-300">🛒 Щоденні справи</strong><p class="text-xs text-slate-300 mt-2">Замовлення й оплата, квитки, бронювання та запис до лікаря.</p></div></div>`
+    },
+    {
+        num: 20,
+        title: "Розваги та медіа",
+        content: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm"><div class="p-4 rounded-xl bg-violet-900/30"><strong class="text-violet-300">🎨 Створення контенту</strong><p class="text-xs text-slate-300 mt-2">Музика, відео, графічний дизайн, цифрове мистецтво й комп’ютерні ігри.</p></div><div class="p-4 rounded-xl bg-rose-900/30"><strong class="text-rose-300">📺 Поширення контенту</strong><p class="text-xs text-slate-300 mt-2">Відеотрансляції, онлайн-платформи, цифрові бібліотеки та сервіси.</p></div></div><div class="mt-4 p-3 rounded-xl bg-slate-950/60 text-center text-sm text-slate-200">Комп’ютери допомагають не лише споживати, а й створювати цифровий контент.</div>`
+    }
+];
+
 let slidesData = slidesData8;
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -728,11 +832,14 @@ function configureTopicWorkspace() {
     const isDocumentLayoutLesson = currentRoomCode === "info-9-document-layout";
     const isStylesLesson = currentRoomCode === "info-9-styles-and-structure";
     const isHardwareLesson = currentRoomCode === "info-8-pc-hardware" || currentRoomCode === "info-8-pc-investigation";
+    const isModernComputersLesson = currentRoomCode === "info-8-modern-computers";
     const isDeviceReportLesson = currentRoomCode === "info-8-pc-investigation";
-    const isSlideDeckLesson = isTextFormatsLesson || isArchiveOperationsLesson || currentRoomCode === "info-8-compress" || isHardwareLesson;
+    const isSlideDeckLesson = isTextFormatsLesson || isArchiveOperationsLesson || currentRoomCode === "info-8-compress" || isHardwareLesson || isModernComputersLesson;
     const hasLab = isTextFormatsLesson || isArchiveOperationsLesson || isDocumentLayoutLesson || isStylesLesson;
 
-    if (isHardwareLesson) {
+    if (isModernComputersLesson) {
+        slidesData = slidesData8ModernComputers;
+    } else if (isHardwareLesson) {
         slidesData = slidesData8Hardware;
     } else if (isTextFormatsLesson) {
         slidesData = slidesData9;
@@ -767,7 +874,9 @@ function configureTopicWorkspace() {
     if (lab9Styles) lab9Styles.classList.toggle("hidden", !isStylesLesson);
     if (labTitle) labTitle.textContent = (isTextFormatsLesson || isArchiveOperationsLesson || isDocumentLayoutLesson || isStylesLesson) ? "Практична робота" : "Практична лабораторія";
     if (downloadBtn) {
-        if (isHardwareLesson) {
+        if (isModernComputersLesson) {
+            downloadBtn.href = "/static/materials/8class/modern_computers/Informatyka_Vydy_suchasnykh_kompiuteriv_zastosuvannia.pptx";
+        } else if (isHardwareLesson) {
             downloadBtn.href = "/static/materials/8class/proc/Informatyka_9_Suchasnyi_PK_Protsesor_Kharakterystyky_v2.pptx";
         } else if (isTextFormatsLesson) {
             downloadBtn.href = "/static/materials/9class/text_formats/Informatyka_9_Formaty_faіliv_Rezhymy_Google_Docs_v2.pptx";
@@ -1695,6 +1804,34 @@ function setupFractionFactorReduction(task, options) {
     renderFractionFactorReduction();
 }
 
+function confirmFractionMultiplicationProduct() {
+    const task = tasksList[currentTaskIndex];
+    if (!task || task.task_type !== "fraction_multiplication" || task.is_solved) return;
+    let options = {};
+    try { options = typeof task.options === "string" ? JSON.parse(task.options) : (task.options || {}); } catch (error) {}
+    if (options.mode !== "multiply_then_reduce") return;
+
+    const input = document.getElementById("fraction-product-input");
+    const status = document.getElementById("fraction-product-status");
+    const normalizedProduct = (input?.value || "")
+        .replace(/[⁄∕]/g, "/")
+        .replace(/\s+/g, "");
+    const match = normalizedProduct.match(/^(\d+)\/(\d+)$/);
+    const expectedNumerator = Number(options.product_numerator);
+    const expectedDenominator = Number(options.product_denominator);
+    const correct = match
+        && Number(match[1]) === expectedNumerator
+        && Number(match[2]) === expectedDenominator;
+    if (!correct) {
+        if (status) status.textContent = "Перевір множення: чисельник помнож на чисельник, знаменник — на знаменник.";
+        showFeedback(false, "Добуток записано неправильно.", "На цьому кроці дріб ще не скорочуй.");
+        return;
+    }
+
+    confirmedFractionProducts[task.id] = `${Number(match[1])}/${Number(match[2])}`;
+    renderActiveTask();
+}
+
 function renderFractionFactorReduction() {
     const state = fractionFactorReductionState;
     if (!state) return;
@@ -2053,6 +2190,7 @@ function renderActiveTask() {
     const coordinatePlaneContainer = document.getElementById("coordinate-plane-container");
     const monitorComparisonContainer = document.getElementById("monitor-comparison-container");
     const fractionFactorReductionContainer = document.getElementById("fraction-factor-reduction-container");
+    const fractionMultiplicationContainer = document.getElementById("fraction-multiplication-container");
     const factorOutContainer = document.getElementById("factor-out-container");
     const answerForm = document.getElementById("answer-form");
     const feedbackBox = document.getElementById("feedback-box");
@@ -2069,6 +2207,9 @@ function renderActiveTask() {
     if (coordinatePlaneContainer) coordinatePlaneContainer.classList.add("hidden");
     if (monitorComparisonContainer) monitorComparisonContainer.classList.add("hidden");
     if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.add("hidden");
+    if (fractionMultiplicationContainer) fractionMultiplicationContainer.classList.add("hidden");
+    const fractionMultiplicationFinalWrap = document.getElementById("fraction-multiplication-final-wrap");
+    if (fractionMultiplicationFinalWrap) fractionMultiplicationFinalWrap.classList.add("hidden");
     if (factorOutContainer) factorOutContainer.classList.add("hidden");
     if (answerForm) answerForm.classList.replace("max-w-5xl", "max-w-md");
     if (choiceContainer) choiceContainer.classList.add("hidden");
@@ -2124,12 +2265,48 @@ function renderActiveTask() {
     const isCoordinatePlanePoint = (task.task_type === "coordinate_plane_point");
     const isMonitorComparison = task.task_type === "monitor_comparison_table";
     const isFractionFactorReduction = task.task_type === "fraction_factor_reduction";
+    const isFractionMultiplication = task.task_type === "fraction_multiplication";
     const isFactorOutCommon = task.task_type === "factor_out_common";
     const isMixedFraction = (task.task_type === "mixed_fraction");
     const isFractionInput = ((task.task_type === "fraction_input") || (currentRoomCode === "math-6-fractions-sr1" && task.task_order >= 1 && task.task_order <= 5) || (currentRoomCode === "math-6-fraction-reduction" && task.task_order <= 10)) && !isFractionReductionGCD;
     const isDecimalInput = (task.task_type === "decimal_input") || (currentRoomCode === "math-6-fractions-sr3" && task.task_order >= 1 && task.task_order <= 10);
 
-    if (isFractionFactorReduction) {
+    if (isFractionMultiplication && options && options.mode === "multiply_then_reduce") {
+        if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
+        if (fractionMultiplicationContainer) fractionMultiplicationContainer.classList.remove("hidden");
+        const productInput = document.getElementById("fraction-product-input");
+        const productStatus = document.getElementById("fraction-product-status");
+        const isConfirmed = Boolean(confirmedFractionProducts[task.id]);
+        if (productInput && !isConfirmed) productInput.value = "";
+        if (productInput) productInput.disabled = isConfirmed;
+        if (productStatus) productStatus.textContent = isConfirmed
+            ? "Добуток правильний. Тепер розклади чисельник і знаменник на прості множники, знайди НСД та скороти дріб."
+            : "Перемнож чисельники та знаменники.";
+        if (isConfirmed) {
+            fractionMultiplicationContainer.classList.add("hidden");
+            if (primeFactorContainer) primeFactorContainer.classList.remove("hidden");
+            if (gcdFractionReductionContainer) gcdFractionReductionContainer.classList.remove("hidden");
+            if (currentFactorizationState.taskId !== task.id) {
+                const gcdInput = document.getElementById("reduction-gcd-input");
+                const fractionInput = document.getElementById("reduction-frac-input");
+                if (gcdInput) gcdInput.value = "";
+                if (fractionInput) fractionInput.value = "";
+            }
+            const factorInstruction = document.getElementById("factorization-instruction");
+            if (factorInstruction) factorInstruction.textContent = "Розкладіть чисельник та знаменник добутку на прості множники (послідовно 2, 3, 5...):";
+            setupPrimeFactorizationState(task);
+        }
+        submitBtn.classList.toggle("hidden", !isConfirmed);
+        submitBtn.innerHTML = `<i class="fa-solid fa-check"></i><span>Перевірити скорочення</span>`;
+    } else if (isFractionMultiplication && options && options.mode === "cross_cancel_then_multiply") {
+        if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
+        if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.remove("hidden");
+        if (fractionMultiplicationFinalWrap) fractionMultiplicationFinalWrap.classList.remove("hidden");
+        const finalInput = document.getElementById("fraction-multiplication-final");
+        if (finalInput) finalInput.value = "";
+        submitBtn.innerHTML = `<i class="fa-solid fa-check"></i><span>Перевірити скорочення і результат</span>`;
+        setupFractionFactorReduction(task, options);
+    } else if (isFractionFactorReduction) {
         if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
         if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.remove("hidden");
         if (fractionKeypad) fractionKeypad.classList.add("hidden");
@@ -2455,7 +2632,9 @@ function renderActiveTask() {
     feedbackBox.classList.add("hidden");
     input.value = task.last_answer || "";
     input.disabled = false;
-    submitBtn.classList.remove("hidden");
+    const waitsForProduct = isFractionMultiplication && options?.mode === "multiply_then_reduce"
+        && !confirmedFractionProducts[task.id];
+    submitBtn.classList.toggle("hidden", waitsForProduct);
     nextBtn.classList.add("hidden");
 
     attemptsIndicator.textContent = `Спроб: ${task.attempts_count || 0}`;
@@ -3681,7 +3860,32 @@ async function handleAnswerSubmit(e) {
 
     const input = document.getElementById("answer-input");
     let answer = "";
-    if (task.task_type === "fraction_factor_reduction") {
+    if (task.task_type === "fraction_multiplication") {
+        let taskOptions = {};
+        try { taskOptions = typeof task.options === "string" ? JSON.parse(task.options) : (task.options || {}); } catch (error) {}
+        if (taskOptions.mode === "multiply_then_reduce") {
+            const product = confirmedFractionProducts[task.id] || "";
+            const gcd = document.getElementById("reduction-gcd-input")?.value.trim() || "";
+            const result = document.getElementById("reduction-frac-input")?.value.trim() || "";
+            if (!product || !gcd || !result) {
+                showFeedback(false, "Заверши всі кроки скорочення.", "Розклади обидва числа, введи НСД і скорочений дріб.");
+                return;
+            }
+            answer = JSON.stringify({type: "fraction_multiplication", product, gcd, result});
+        } else {
+            const state = fractionFactorReductionState;
+            const result = document.getElementById("fraction-multiplication-final")?.value.trim() || "";
+            if (!state || state.taskId !== task.id || !result) {
+                showFeedback(false, "Заверши скорочення та запиши кінцевий результат.", "Після скорочення перемнож множники, що залишилися.");
+                return;
+            }
+            answer = JSON.stringify({
+                type: "fraction_multiplication", action: "final",
+                initial_numerator: state.initialNumerator, initial_denominator: state.initialDenominator,
+                numerator: state.numerator, denominator: state.denominator, steps: state.steps, result
+            });
+        }
+    } else if (task.task_type === "fraction_factor_reduction") {
         const state = fractionFactorReductionState;
         if (!state || state.taskId !== task.id) {
             showFeedback(false, "Не вдалося зібрати кроки скорочення.", "Почни з вибору множників у чисельнику та знаменнику.");

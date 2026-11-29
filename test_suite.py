@@ -44,7 +44,7 @@ class TestSchoolPlatform(unittest.TestCase):
         
         math = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
         self.assertIsNotNone(math)
-        self.assertEqual(len(math["topics"]), 34)
+        self.assertEqual(len(math["topics"]), 35)
 
         expected_room_codes = {
             "math-6-add", "math-6-add-2", "math-6-add-3",
@@ -62,6 +62,7 @@ class TestSchoolPlatform(unittest.TestCase):
             "math-6-fractions-prop", "math-6-fraction-reduction",
             "math-6-fraction-common-denom", "math-6-fraction-add-sub",
             "math-6-coordinate-plane", "math-6-fraction-factor-reduction",
+            "math-6-fraction-multiplication",
             "math-6-factor-out"
         }
         actual_room_codes = {t["room_code"] for t in math["topics"]}
@@ -83,6 +84,8 @@ class TestSchoolPlatform(unittest.TestCase):
             elif topic["room_code"] in ("math-6-fraction-common-denom", "math-6-fraction-add-sub"):
                 self.assertEqual(topic["tasks_count"], 10)
             elif topic["room_code"] == "math-6-fraction-factor-reduction":
+                self.assertEqual(topic["tasks_count"], 10)
+            elif topic["room_code"] == "math-6-fraction-multiplication":
                 self.assertEqual(topic["tasks_count"], 10)
             elif topic["room_code"] == "math-6-factor-out":
                 self.assertEqual(topic["tasks_count"], 10)
@@ -2829,6 +2832,118 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertNotIn('id="factor-out-inside-input"', factor_room.text)
         self.assertNotIn("Які числа залишаться в дужках?", factor_room.text)
         self.assertIn('placeholder="Наприклад: 14 * (43 + 7)"', factor_room.text)
+
+    def test_38_math_6_fraction_multiplication_cabinet(self):
+        room_code = "math-6-fraction-multiplication"
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 6 класу (Множення дробів)",
+            "device_id": f"test-fraction-multiplication-{uuid.uuid4()}",
+            "grade_level": 6,
+            "class_letter": "А"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        tasks_resp = self.client.get(f"/api/tasks/topic/{room_code}?user_id={user_id}")
+        self.assertEqual(tasks_resp.status_code, 200)
+        tasks = tasks_resp.json()["tasks"]
+        self.assertEqual(len(tasks), 10)
+        self.assertTrue(all(task["task_type"] == "fraction_multiplication" for task in tasks))
+
+        first_options = json.loads(tasks[0]["options"])
+        self.assertEqual(first_options["mode"], "multiply_then_reduce")
+        self.assertEqual(first_options["numbers"], [6, 12])
+        self.assertIn(" × ", tasks[0]["question"])
+        self.assertNotIn("\\cdot", tasks[0]["question"])
+        first_answer = json.dumps({
+            "type": "fraction_multiplication", "product": "6/12", "gcd": "6", "result": "1/2"
+        })
+        first_submit = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id, "task_id": tasks[0]["id"],
+            "submitted_answer": first_answer, "room_code": room_code
+        })
+        self.assertTrue(first_submit.json()["is_correct"])
+
+        sixth_options = json.loads(tasks[5]["options"])
+        self.assertEqual(sixth_options["mode"], "cross_cancel_then_multiply")
+        self.assertEqual(sixth_options["numerator_factors"], [2, 9])
+        self.assertEqual(sixth_options["denominator_factors"], [3, 8])
+        sixth_answer = json.dumps({
+            "type": "fraction_multiplication", "action": "final",
+            "initial_numerator": [2, 9], "initial_denominator": [3, 8],
+            "numerator": [3], "denominator": [4],
+            "steps": [
+                {"numerator_index": 0, "denominator_index": 1, "numerator_factor": 2, "denominator_factor": 8, "divisor": 2},
+                {"numerator_index": 0, "denominator_index": 0, "numerator_factor": 9, "denominator_factor": 3, "divisor": 3}
+            ],
+            "result": "3/4"
+        })
+        sixth_submit = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id, "task_id": tasks[5]["id"],
+            "submitted_answer": sixth_answer, "room_code": room_code
+        })
+        self.assertTrue(sixth_submit.json()["is_correct"])
+
+        room_resp = self.client.get(f"/room/{room_code}")
+        self.assertEqual(room_resp.status_code, 200)
+        self.assertIn('id="fraction-multiplication-container"', room_resp.text)
+        self.assertIn('id="fraction-multiplication-final"', room_resp.text)
+
+    def test_39_informatics_8class_modern_computers_cabinet(self):
+        room_code = "info-8-modern-computers"
+        hierarchy_resp = self.client.get("/api/hierarchy")
+        self.assertEqual(hierarchy_resp.status_code, 200)
+        grade8 = next(grade for grade in hierarchy_resp.json()["grades"] if grade["slug"] == "grade-8")
+        informatics = next(subject for subject in grade8["subjects"] if subject["slug"] == "informatics")
+        topic = next((entry for entry in informatics["topics"] if entry["room_code"] == room_code), None)
+        self.assertIsNotNone(topic)
+        self.assertEqual(topic["tasks_count"], 12)
+        self.assertIn("Перспективні напрями вдосконалення", topic["name"])
+
+        material_url = "/static/materials/8class/modern_computers/Informatyka_Vydy_suchasnykh_kompiuteriv_zastosuvannia.pptx"
+        material_resp = self.client.get(material_url)
+        self.assertEqual(material_resp.status_code, 200)
+        self.assertGreater(len(material_resp.content), 60_000)
+
+        room_resp = self.client.get(f"/room/{room_code}")
+        self.assertEqual(room_resp.status_code, 200)
+        self.assertIn("slide-deck-viewer", room_resp.text)
+        student_js = Path("app/static/js/student.js").read_text(encoding="utf-8")
+        self.assertIn("slidesData8ModernComputers", student_js)
+        self.assertIn(room_code, student_js)
+        self.assertIn(material_url, student_js)
+        modern_slides_block = student_js.split("const slidesData8ModernComputers = [", 1)[1].split("\n];", 1)[0]
+        self.assertEqual(modern_slides_block.count("        num:"), 20)
+        self.assertIn('title: "Розваги та медіа"', modern_slides_block)
+
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 8 класу (Сучасні комп’ютери)",
+            "device_id": f"test-modern-computers-{uuid.uuid4()}",
+            "grade_level": 8,
+            "class_letter": "А"
+        })
+        self.assertEqual(auth_resp.status_code, 200)
+        user_id = auth_resp.json()["user_id"]
+
+        tasks_resp = self.client.get(f"/api/tasks/topic/{room_code}?user_id={user_id}")
+        self.assertEqual(tasks_resp.status_code, 200)
+        task_data = tasks_resp.json()
+        self.assertEqual(task_data["topic"]["total_tasks"], 12)
+        self.assertIn("10¹⁸ FLOPS", task_data["topic"]["theory_content"])
+        self.assertIn("Перспективні напрями вдосконалення", task_data["topic"]["theory_content"])
+        self.assertIn(material_url, task_data["topic"]["theory_content"])
+        tasks = task_data["tasks"]
+        self.assertEqual(len(tasks), 12)
+        self.assertTrue(all(task["task_type"] == "choice" for task in tasks))
+
+        answer_resp = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id,
+            "task_id": tasks[0]["id"],
+            "submitted_answer": "A",
+            "room_code": room_code
+        })
+        self.assertEqual(answer_resp.status_code, 200)
+        self.assertTrue(answer_resp.json()["is_correct"])
 
 if __name__ == "__main__":
     unittest.main()
