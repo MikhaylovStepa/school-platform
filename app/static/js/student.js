@@ -2189,6 +2189,7 @@ function renderActiveTask() {
     const numberLineContainer = document.getElementById("number-line-container");
     const coordinatePlaneContainer = document.getElementById("coordinate-plane-container");
     const monitorComparisonContainer = document.getElementById("monitor-comparison-container");
+    const pcConfigurationContainer = document.getElementById("pc-configuration-container");
     const fractionFactorReductionContainer = document.getElementById("fraction-factor-reduction-container");
     const fractionMultiplicationContainer = document.getElementById("fraction-multiplication-container");
     const factorOutContainer = document.getElementById("factor-out-container");
@@ -2206,6 +2207,7 @@ function renderActiveTask() {
     if (numberLineContainer) numberLineContainer.classList.add("hidden");
     if (coordinatePlaneContainer) coordinatePlaneContainer.classList.add("hidden");
     if (monitorComparisonContainer) monitorComparisonContainer.classList.add("hidden");
+    if (pcConfigurationContainer) pcConfigurationContainer.classList.add("hidden");
     if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.add("hidden");
     if (fractionMultiplicationContainer) fractionMultiplicationContainer.classList.add("hidden");
     const fractionMultiplicationFinalWrap = document.getElementById("fraction-multiplication-final-wrap");
@@ -2264,6 +2266,7 @@ function renderActiveTask() {
     const isCoordinatePlaneRead = (task.task_type === "coordinate_plane_read");
     const isCoordinatePlanePoint = (task.task_type === "coordinate_plane_point");
     const isMonitorComparison = task.task_type === "monitor_comparison_table";
+    const isPcConfiguration = task.task_type === "pc_configuration";
     const isFractionFactorReduction = task.task_type === "fraction_factor_reduction";
     const isFractionMultiplication = task.task_type === "fraction_multiplication";
     const isFactorOutCommon = task.task_type === "factor_out_common";
@@ -2475,6 +2478,15 @@ function renderActiveTask() {
         if (mathKeypad) mathKeypad.classList.add("hidden");
         submitBtn.innerHTML = `<i class="fa-solid fa-check mr-2"></i><span>Надіслати таблицю</span>`;
         renderMonitorComparison(task);
+    } else if (isPcConfiguration) {
+        if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
+        if (pcConfigurationContainer) pcConfigurationContainer.classList.remove("hidden");
+        if (answerForm) answerForm.classList.replace("max-w-md", "max-w-5xl");
+        if (signToggleBtn) signToggleBtn.classList.add("hidden");
+        if (fractionKeypad) fractionKeypad.classList.add("hidden");
+        if (mathKeypad) mathKeypad.classList.add("hidden");
+        submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane mr-2"></i><span>Надіслати конфігурацію</span>`;
+        renderPcConfiguration(task, options || {});
     } else if (isFractionCommonDenom) {
         if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
         if (fractionCommonDenomContainer) fractionCommonDenomContainer.classList.remove("hidden");
@@ -3751,6 +3763,139 @@ function updateMonitorComparisonAnswer() {
     }
 }
 
+const pcConfigurationFieldDefinitions = [
+    ["system_unit_url", "Посилання на системний блок", "url", "https://..."],
+    ["processor", "Процесор", "text", "Наприклад, AMD Ryzen 5 5600G"],
+    ["cores", "Кількість ядер", "number", "6"],
+    ["base_frequency", "Базова частота, ГГц", "decimal", "3,9"],
+    ["ram", "RAM, ГБ", "number", "16"],
+    ["ssd", "SSD, ГБ", "number", "512"],
+    ["video_adapter", "Відеоадаптер", "text", "Точна модель"],
+    ["video_adapter_type", "Тип відеоадаптера", "text", "Інтегрований або дискретний"],
+    ["video_memory", "Відеопам’ять", "text", "Наприклад, 8 ГБ або спільна RAM"],
+    ["monitor_url", "Посилання на монітор", "url", "https://..."],
+    ["diagonal", "Діагональ, дюйми", "decimal", "23,8"],
+    ["resolution", "Роздільна здатність", "text", "1920 × 1080"],
+    ["refresh_rate", "Частота монітора, Гц", "number", "75"],
+    ["system_unit_price", "Ціна системного блока, грн", "decimal", "16000"],
+    ["monitor_price", "Ціна монітора, грн", "decimal", "4000"],
+    ["total_price", "Загальна ціна, грн", "readonly", ""],
+    ["budget", "Бюджет, грн", "readonly", ""],
+    ["remaining", "Залишок, грн", "readonly", ""]
+];
+
+function parsePcConfigurationAnswer(rawAnswer) {
+    try {
+        const payload = JSON.parse(rawAnswer || "");
+        return payload?.type === "pc_configuration" && payload.specs ? payload : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function renderPcConfiguration(task, options) {
+    const tbody = document.getElementById("pc-configuration-fields");
+    const summary = document.getElementById("pc-configuration-summary");
+    if (!tbody) return;
+    const saved = parsePcConfigurationAnswer(task.last_answer)?.specs || {};
+    const budget = Number(options.budget || 0);
+    const className = options.class_name || "обраного класу";
+    if (summary) summary.textContent = `${className}: підбери системний блок і монітор із загальною ціною не більше ${budget.toLocaleString("uk-UA")} грн.`;
+    tbody.replaceChildren();
+
+    pcConfigurationFieldDefinitions.forEach(([field, label, type, placeholder], index) => {
+        const row = document.createElement("tr");
+        row.className = index % 2 ? "bg-slate-50" : "bg-white";
+        const labelCell = document.createElement("th");
+        labelCell.scope = "row";
+        labelCell.className = "w-2/5 border-b border-slate-200 px-3 py-2.5 text-left text-xs font-bold text-slate-700 sm:text-sm";
+        labelCell.textContent = label;
+        const valueCell = document.createElement("td");
+        valueCell.className = "border-b border-slate-200 px-3 py-2";
+        const input = document.createElement("input");
+        input.dataset.pcField = field;
+        input.type = type === "url" ? "url" : "text";
+        input.inputMode = ["number", "decimal"].includes(type) ? "decimal" : "text";
+        input.placeholder = placeholder;
+        input.autocomplete = "off";
+        input.readOnly = type === "readonly";
+        input.value = field === "budget" ? String(budget) : (saved[field] || "");
+        input.className = type === "readonly"
+            ? "w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-sm font-black text-slate-700"
+            : "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20";
+        input.addEventListener("input", updatePcConfigurationAnswer);
+        valueCell.appendChild(input);
+        row.append(labelCell, valueCell);
+        tbody.appendChild(row);
+    });
+    updatePcConfigurationAnswer();
+}
+
+function collectPcConfigurationSpecs() {
+    const specs = {};
+    document.querySelectorAll("#pc-configuration-fields [data-pc-field]").forEach(input => {
+        specs[input.dataset.pcField] = input.value.trim();
+    });
+    return specs;
+}
+
+function pcNumber(value) {
+    const normalized = String(value || "").replace(/\s/g, "").replace(",", ".");
+    return /^\d+(?:\.\d+)?$/.test(normalized) ? Number(normalized) : null;
+}
+
+function updatePcConfigurationAnswer() {
+    const task = tasksList[currentTaskIndex];
+    if (!task || task.task_type !== "pc_configuration") return;
+    let options = {};
+    try { options = typeof task.options === "string" ? JSON.parse(task.options) : (task.options || {}); } catch (error) {}
+    const blockInput = document.querySelector('[data-pc-field="system_unit_price"]');
+    const monitorInput = document.querySelector('[data-pc-field="monitor_price"]');
+    const totalInput = document.querySelector('[data-pc-field="total_price"]');
+    const budgetInput = document.querySelector('[data-pc-field="budget"]');
+    const remainingInput = document.querySelector('[data-pc-field="remaining"]');
+    const blockPrice = pcNumber(blockInput?.value);
+    const monitorPrice = pcNumber(monitorInput?.value);
+    const budget = Number(options.budget || 0);
+    if (budgetInput) budgetInput.value = String(budget);
+    if (blockPrice !== null && monitorPrice !== null) {
+        const total = Math.round((blockPrice + monitorPrice) * 100) / 100;
+        const remaining = Math.round((budget - total) * 100) / 100;
+        if (totalInput) totalInput.value = String(total);
+        if (remainingInput) remainingInput.value = String(remaining);
+    } else {
+        if (totalInput) totalInput.value = "";
+        if (remainingInput) remainingInput.value = "";
+    }
+    const specs = collectPcConfigurationSpecs();
+    const answer = JSON.stringify({type: "pc_configuration", computer_class: options.computer_class, specs});
+    const answerInput = document.getElementById("answer-input");
+    if (answerInput) answerInput.value = answer;
+    task.last_answer = answer;
+    const status = document.getElementById("pc-configuration-status");
+    const filled = pcConfigurationFieldDefinitions.filter(([field]) => specs[field]).length;
+    const total = pcNumber(specs.total_price);
+    if (status) {
+        status.textContent = total !== null && total > budget
+            ? `Бюджет перевищено на ${(total - budget).toLocaleString("uk-UA")} грн. Зміни комплектуючі або монітор.`
+            : `Заповнено ${filled} із ${pcConfigurationFieldDefinitions.length} полів.`;
+        status.className = total !== null && total > budget
+            ? "text-center text-sm font-bold text-rose-700"
+            : "text-center text-sm font-semibold text-slate-600";
+    }
+}
+
+function validatePcConfigurationSpecs(specs, budget) {
+    if (pcConfigurationFieldDefinitions.some(([field]) => !specs[field])) return "Заповни всі поля таблиці.";
+    if (![specs.system_unit_url, specs.monitor_url].every(url => /^https?:\/\/\S+$/i.test(url))) return "Введи повні посилання на системний блок і монітор, що починаються з http:// або https://.";
+    if (!/^[1-9]\d{1,4}\s*[x×]\s*[1-9]\d{1,4}$/i.test(specs.resolution)) return "Роздільну здатність введи у форматі 1920 × 1080.";
+    const positiveFields = ["cores", "base_frequency", "ram", "ssd", "diagonal", "refresh_rate", "system_unit_price", "monitor_price", "total_price", "budget"];
+    if (positiveFields.some(field => pcNumber(specs[field]) === null || pcNumber(specs[field]) <= 0)) return "Числові характеристики та ціни введи додатними числами.";
+    if (pcNumber(specs.remaining) === null || pcNumber(specs.remaining) < 0) return "Залишок бюджету не може бути від’ємним.";
+    if (pcNumber(specs.total_price) > budget) return "Загальна ціна перевищує встановлений бюджет.";
+    return "";
+}
+
 function showFeedback(isCorrect, message, hint) {
     const feedbackBox = document.getElementById("feedback-box");
     const icon = document.getElementById("feedback-icon");
@@ -3802,6 +3947,17 @@ async function handleAnswerSubmit(e) {
             return;
         }
         updateMonitorComparisonAnswer();
+    }
+
+    if (task.task_type === "pc_configuration") {
+        let options = {};
+        try { options = typeof task.options === "string" ? JSON.parse(task.options) : (task.options || {}); } catch (error) {}
+        updatePcConfigurationAnswer();
+        const validationMessage = validatePcConfigurationSpecs(collectPcConfigurationSpecs(), Number(options.budget || 0));
+        if (validationMessage) {
+            showFeedback(false, validationMessage, "Перевір характеристики, посилання, ціни та підсумковий бюджет.");
+            return;
+        }
     }
 
     const isFractionReductionGCD = (currentRoomCode === "math-6-fraction-reduction" && task.task_order >= 11) || (task && task.options && (typeof task.options === "string" ? task.options.includes("fraction_reduce_gcd") : task.options.mode === "fraction_reduce_gcd"));

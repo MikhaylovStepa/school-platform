@@ -503,11 +503,89 @@ function filterStudents() {
     renderDashboard();
 }
 
+function renderPcConfigurationForTeacher(payload) {
+    const specs = payload?.specs;
+    if (!specs || typeof specs !== "object") return null;
+    const classLabels = {
+        office: "Офісний ПК",
+        home: "Домашній універсальний ПК",
+        gaming: "Ігровий ПК"
+    };
+    const value = field => escapeHtml(specs[field] || "—");
+    const field = (label, key, suffix = "") => `
+        <label class="block min-w-0">
+            <span class="mb-1 block text-[9px] font-black uppercase tracking-wide text-slate-500">${escapeHtml(label)}</span>
+            <span class="block min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold text-slate-800 break-words">${value(key)}${suffix}</span>
+        </label>`;
+    const link = (label, key) => {
+        const url = String(specs[key] || "").trim();
+        const safeUrl = /^https?:\/\/[^\s]+$/i.test(url) ? escapeHtml(url) : "";
+        return `
+            <div class="sm:col-span-2">
+                <span class="mb-1 block text-[9px] font-black uppercase tracking-wide text-slate-500">${escapeHtml(label)}</span>
+                ${safeUrl
+                    ? `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="flex min-h-9 items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"><span class="truncate">${safeUrl}</span><i class="fa-solid fa-arrow-up-right-from-square shrink-0"></i></a>`
+                    : `<span class="block rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] font-semibold text-rose-700">Некоректне посилання</span>`}
+            </div>`;
+    };
+    const total = Number(String(specs.total_price || "").replace(/\s/g, "").replace(",", "."));
+    const budget = Number(String(specs.budget || "").replace(/\s/g, "").replace(",", "."));
+    const withinBudget = Number.isFinite(total) && Number.isFinite(budget) && total <= budget;
+
+    return `
+        <div class="mt-2 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm" role="form" aria-label="Конфігурація комп’ютера">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-4 py-3 text-white">
+                <div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Конфігурація під потребу</div>
+                    <div class="text-sm font-black">${escapeHtml(classLabels[payload.computer_class] || payload.computer_class || "Комп’ютер")}</div>
+                </div>
+                <span class="rounded-full px-2.5 py-1 text-[10px] font-black ${withinBudget ? "bg-emerald-500 text-white" : "bg-rose-500 text-white"}">${withinBudget ? "У межах бюджету" : "Бюджет перевищено"}</span>
+            </div>
+            <fieldset class="p-3" disabled>
+                <legend class="px-1 text-xs font-black text-slate-800">Системний блок</legend>
+                <div class="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    ${link("Посилання на системний блок", "system_unit_url")}
+                    ${field("Процесор", "processor")}
+                    ${field("Кількість ядер", "cores")}
+                    ${field("Базова частота", "base_frequency", " ГГц")}
+                    ${field("RAM", "ram", " ГБ")}
+                    ${field("SSD", "ssd", " ГБ")}
+                    ${field("Відеоадаптер", "video_adapter")}
+                    ${field("Тип відеоадаптера", "video_adapter_type")}
+                    ${field("Відеопам’ять", "video_memory")}
+                </div>
+            </fieldset>
+            <fieldset class="border-t border-slate-200 p-3" disabled>
+                <legend class="px-1 text-xs font-black text-slate-800">Монітор</legend>
+                <div class="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    ${link("Посилання на монітор", "monitor_url")}
+                    ${field("Діагональ", "diagonal", " дюймів")}
+                    ${field("Роздільна здатність", "resolution")}
+                    ${field("Частота", "refresh_rate", " Гц")}
+                </div>
+            </fieldset>
+            <fieldset class="border-t border-slate-200 bg-slate-50 p-3" disabled>
+                <legend class="px-1 text-xs font-black text-slate-800">Бюджет</legend>
+                <div class="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    ${field("Системний блок", "system_unit_price", " грн")}
+                    ${field("Монітор", "monitor_price", " грн")}
+                    ${field("Загальна ціна", "total_price", " грн")}
+                    ${field("Бюджет", "budget", " грн")}
+                    ${field("Залишок", "remaining", " грн")}
+                </div>
+            </fieldset>
+        </div>`;
+}
+
 function formatSubmittedAnswerForTeacher(ans) {
     if (!ans) return "";
     if (ans.trim().startsWith("{")) {
         try {
             const payload = JSON.parse(ans);
+            if (payload?.type === "pc_configuration") {
+                const form = renderPcConfigurationForTeacher(payload);
+                if (form) return form;
+            }
             if (Array.isArray(payload.monitors)) {
                 const columns = [
                     ["Модель", "model"],
@@ -609,6 +687,9 @@ function openStudentModal(userId) {
         ` : "";
 
         item.className = `p-4 rounded-2xl border ${itemClass} transition`;
+        const correctAnswerDisplay = tp.correct_answer === "PC_CONFIGURATION_TABLE"
+            ? "Форма конфігурації"
+            : escapeHtml(tp.correct_answer);
         item.innerHTML = `
             <div class="flex items-center justify-between gap-2">
                 <div>
@@ -617,7 +698,7 @@ function openStudentModal(userId) {
                 </div>
                 <div class="text-right flex flex-col items-end gap-1">
                     <span class="text-xs font-bold">${statusText}</span>
-                    <div class="text-[11px] text-slate-500 font-mono">Правильна відп.: <strong>${tp.correct_answer}</strong></div>
+                    <div class="text-[11px] text-slate-500 font-mono">Перевірка: <strong>${correctAnswerDisplay}</strong></div>
                     ${taskResetBtn}
                 </div>
             </div>

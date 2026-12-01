@@ -93,6 +93,53 @@ def check_monitor_comparison_table(submitted: str) -> bool:
 
     return len(set(model_names)) == 3
 
+PC_CONFIGURATION_FIELDS = {
+    "system_unit_url", "processor", "cores", "base_frequency", "ram", "ssd",
+    "video_adapter", "video_adapter_type", "video_memory", "monitor_url",
+    "diagonal", "resolution", "refresh_rate", "system_unit_price", "monitor_price",
+    "total_price", "budget", "remaining"
+}
+
+def check_pc_configuration(submitted: str, task_options: dict) -> bool:
+    payload = parse_structured_answer(submitted)
+    if not payload or set(payload) != {"type", "computer_class", "specs"}:
+        return False
+    if payload.get("type") != "pc_configuration" or payload.get("computer_class") != task_options.get("computer_class"):
+        return False
+    specs = payload.get("specs")
+    if not isinstance(specs, dict) or set(specs) != PC_CONFIGURATION_FIELDS:
+        return False
+    if any(not isinstance(value, str) or not value.strip() or len(value.strip()) > 500 for value in specs.values()):
+        return False
+    for field in ("system_unit_url", "monitor_url"):
+        if not re.fullmatch(r"https?://[^\s]+", specs[field].strip(), re.IGNORECASE):
+            return False
+    if not re.fullmatch(r"[1-9]\d{1,4}\s*[x×]\s*[1-9]\d{1,4}", specs["resolution"].strip(), re.IGNORECASE):
+        return False
+
+    def number(field):
+        try:
+            return float(specs[field].strip().replace(" ", "").replace(",", "."))
+        except ValueError:
+            return None
+
+    positive_fields = (
+        "cores", "base_frequency", "ram", "ssd", "diagonal",
+        "refresh_rate", "system_unit_price", "monitor_price", "total_price", "budget"
+    )
+    values = {field: number(field) for field in positive_fields + ("remaining",)}
+    if any(values[field] is None or values[field] <= 0 for field in positive_fields):
+        return False
+    if values["remaining"] is None or values["remaining"] < 0:
+        return False
+    expected_budget = task_options.get("budget")
+    if type(expected_budget) is not int or abs(values["budget"] - expected_budget) > 0.01:
+        return False
+    calculated_total = values["system_unit_price"] + values["monitor_price"]
+    if abs(values["total_price"] - calculated_total) > 0.01 or calculated_total > expected_budget:
+        return False
+    return abs(values["remaining"] - (expected_budget - calculated_total)) <= 0.01
+
 def parse_structured_answer(submitted: str):
     if len(submitted) > 8192:
         return None
@@ -244,6 +291,8 @@ def check_factor_out_answer(submitted: str, task_options: dict) -> bool:
     return normalize_factor_expression(result) == normalize_factor_expression(expected_result)
 
 def task_feedback_hint(task_type: str) -> str:
+    if task_type == "pc_configuration":
+        return "Заповни всі характеристики, додай два коректні посилання та перевір, що загальна ціна не перевищує бюджет, а залишок обчислено правильно."
     if task_type == "fraction_multiplication":
         return "Для 1–5 спочатку перемнож чисельники й знаменники, знайди НСД та скороти дріб. Для 6–10 спершу скороти множники навхрест, а тоді перемнож те, що залишилося."
     if task_type == "fraction_factor_reduction":
@@ -254,6 +303,8 @@ def task_feedback_hint(task_type: str) -> str:
 
 def check_answer_match(submitted: str, correct_spec: str, task_type: Optional[str] = None, task_options: Optional[dict] = None) -> bool:
     task_options = task_options if isinstance(task_options, dict) else {}
+    if task_type == "pc_configuration":
+        return check_pc_configuration(submitted, task_options)
     if task_type == "fraction_multiplication":
         return check_fraction_multiplication(submitted, task_options)
     if task_type == "fraction_factor_reduction":

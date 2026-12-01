@@ -1558,6 +1558,18 @@
 
             <!-- Answer Input Form -->
             <form id="answer-form" onsubmit="handleAnswerSubmit(event)" class="space-y-4 max-w-md mx-auto">
+                <section id="pc-configuration-container" class="hidden max-w-4xl mx-auto space-y-4" aria-labelledby="pc-configuration-heading">
+                    <div class="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
+                        <h3 id="pc-configuration-heading" class="font-black">Таблиця конфігурації комп’ютера</h3>
+                        <p id="pc-configuration-summary" class="mt-1"></p>
+                    </div>
+                    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <table class="w-full border-collapse text-sm">
+                            <tbody id="pc-configuration-fields"></tbody>
+                        </table>
+                    </div>
+                    <p id="pc-configuration-status" class="text-center text-sm font-semibold text-slate-600" aria-live="polite"></p>
+                </section>
                 <section id="monitor-comparison-container" class="hidden max-w-5xl mx-auto space-y-4" aria-labelledby="monitor-comparison-heading">
                     <div class="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
                         <h3 id="monitor-comparison-heading" class="font-black">Таблиця характеристик трьох моніторів</h3>
@@ -1952,5 +1964,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/student.js?v=20261125_fraction_multiplication_2"></script>
+<script src="/static/js/student.js?v=20261130_pc_configuration_1"></script>
 {% endblock %}

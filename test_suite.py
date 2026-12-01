@@ -2945,5 +2945,61 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertEqual(answer_resp.status_code, 200)
         self.assertTrue(answer_resp.json()["is_correct"])
 
+    def test_40_informatics_8class_pc_configuration_cabinet(self):
+        room_code = "info-8-pc-configuration"
+        hierarchy = self.client.get("/api/hierarchy").json()
+        grade8 = next(grade for grade in hierarchy["grades"] if grade["slug"] == "grade-8")
+        informatics = next(subject for subject in grade8["subjects"] if subject["slug"] == "informatics")
+        topic = next((entry for entry in informatics["topics"] if entry["room_code"] == room_code), None)
+        self.assertIsNotNone(topic)
+        self.assertEqual(topic["tasks_count"], 3)
+
+        auth_resp = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 8 класу (Конфігурація ПК)",
+            "device_id": f"test-pc-configuration-{uuid.uuid4()}",
+            "grade_level": 8,
+            "class_letter": "А"
+        })
+        user_id = auth_resp.json()["user_id"]
+        tasks = self.client.get(f"/api/tasks/topic/{room_code}?user_id={user_id}").json()["tasks"]
+        self.assertEqual([json.loads(task["options"])["budget"] for task in tasks], [20000, 30000, 50000])
+        self.assertTrue(all(task["task_type"] == "pc_configuration" for task in tasks))
+
+        specs = {
+            "system_unit_url": "https://example.com/office-pc",
+            "processor": "AMD Ryzen 5 5600G", "cores": "6", "base_frequency": "3,9",
+            "ram": "16", "ssd": "512", "video_adapter": "Radeon Graphics",
+            "video_adapter_type": "Інтегрований", "video_memory": "Спільна RAM",
+            "monitor_url": "https://example.com/monitor", "diagonal": "23,8",
+            "resolution": "1920 × 1080", "refresh_rate": "75",
+            "system_unit_price": "15500", "monitor_price": "4300",
+            "total_price": "19800", "budget": "20000", "remaining": "200"
+        }
+        answer = json.dumps({"type": "pc_configuration", "computer_class": "office", "specs": specs}, ensure_ascii=False)
+        submit = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id, "task_id": tasks[0]["id"],
+            "submitted_answer": answer, "room_code": room_code
+        })
+        self.assertTrue(submit.json()["is_correct"])
+
+        over_budget = dict(specs, system_unit_price="18000", monitor_price="4300", total_price="22300", remaining="-2300")
+        wrong_answer = json.dumps({"type": "pc_configuration", "computer_class": "office", "specs": over_budget}, ensure_ascii=False)
+        wrong_submit = self.client.post("/api/tasks/submit", json={
+            "user_id": user_id, "task_id": tasks[0]["id"],
+            "submitted_answer": wrong_answer, "room_code": room_code
+        })
+        self.assertFalse(wrong_submit.json()["is_correct"])
+
+        room = self.client.get(f"/room/{room_code}")
+        self.assertIn('id="pc-configuration-container"', room.text)
+        self.assertIn('id="pc-configuration-fields"', room.text)
+        teacher_js = Path("app/static/js/teacher.js").read_text(encoding="utf-8")
+        self.assertIn("renderPcConfigurationForTeacher", teacher_js)
+        self.assertIn("Системний блок", teacher_js)
+        self.assertIn("У межах бюджету", teacher_js)
+        teacher_room = self.client.get(f"/teacher/room/{room_code}")
+        self.assertEqual(teacher_room.status_code, 200)
+        self.assertIn("teacher.js?v=20261130_pc_configuration_1", teacher_room.text)
+
 if __name__ == "__main__":
     unittest.main()
