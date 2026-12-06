@@ -100,6 +100,44 @@ PC_CONFIGURATION_FIELDS = {
     "total_price", "budget", "remaining"
 }
 
+COMPUTER_EVOLUTION_FIELDS = {
+    "name", "year", "country", "developers", "element_base", "element_count",
+    "microprocessor", "mass", "dimensions", "area", "performance", "memory",
+    "power", "purpose", "photo_url", "source_url"
+}
+COMPUTER_EVOLUTION_BASES = [
+    "Електромеханічні реле", "Електронні лампи", "Транзистори",
+    "Інтегральні схеми", "Мікропроцесори"
+]
+
+def check_computer_evolution_form(submitted: str, task_options: dict) -> bool:
+    payload = parse_structured_answer(submitted)
+    if not payload or set(payload) != {"type", "computer_index", "computer"} or payload.get("type") != "computer_evolution_form":
+        return False
+    expected_index = task_options.get("computer_index")
+    expected_base = task_options.get("element_base")
+    if type(expected_index) is not int or payload.get("computer_index") != expected_index:
+        return False
+    computer = payload.get("computer")
+    if not isinstance(computer, dict) or set(computer) != COMPUTER_EVOLUTION_FIELDS:
+        return False
+    if any(not isinstance(value, str) or not value.strip() or len(value.strip()) > 500 for value in computer.values()):
+        return False
+    if computer["element_base"].strip() != expected_base:
+        return False
+    missing_markers = {"—", "-", "немає даних"}
+    name = re.sub(r"\s+", " ", computer["name"].strip()).casefold()
+    if name in missing_markers:
+        return False
+    year = computer["year"].strip().casefold()
+    if year not in missing_markers and not re.search(r"\b(18\d{2}|19\d{2}|20\d{2})\b", year):
+        return False
+    for field in ("source_url", "photo_url"):
+        value = computer[field].strip()
+        if value.casefold() not in missing_markers and not re.fullmatch(r"https?://[^\s]+", value, re.IGNORECASE):
+            return False
+    return computer["source_url"].strip().casefold() not in missing_markers
+
 def check_pc_configuration(submitted: str, task_options: dict) -> bool:
     payload = parse_structured_answer(submitted)
     if not payload or set(payload) != {"type", "computer_class", "specs"}:
@@ -291,6 +329,8 @@ def check_factor_out_answer(submitted: str, task_options: dict) -> bool:
     return normalize_factor_expression(result) == normalize_factor_expression(expected_result)
 
 def task_feedback_hint(task_type: str) -> str:
+    if task_type == "computer_evolution_form":
+        return "Обери по одному різному комп’ютеру для кожної елементної бази, заповни всі клітинки та додай посилання на джерела. Якщо відомостей немає, пиши «Немає даних», а якщо характеристика не застосовується — «—»."
     if task_type == "pc_configuration":
         return "Заповни всі характеристики, додай два коректні посилання та перевір, що загальна ціна не перевищує бюджет, а залишок обчислено правильно."
     if task_type == "fraction_multiplication":
@@ -303,6 +343,8 @@ def task_feedback_hint(task_type: str) -> str:
 
 def check_answer_match(submitted: str, correct_spec: str, task_type: Optional[str] = None, task_options: Optional[dict] = None) -> bool:
     task_options = task_options if isinstance(task_options, dict) else {}
+    if task_type == "computer_evolution_form":
+        return check_computer_evolution_form(submitted, task_options)
     if task_type == "pc_configuration":
         return check_pc_configuration(submitted, task_options)
     if task_type == "fraction_multiplication":

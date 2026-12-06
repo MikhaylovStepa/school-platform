@@ -577,11 +577,52 @@ function renderPcConfigurationForTeacher(payload) {
         </div>`;
 }
 
+function renderComputerEvolutionForTeacher(payload) {
+    const computers = payload?.computer ? [payload.computer] : payload?.computers;
+    if (!Array.isArray(computers) || computers.length === 0) return null;
+    const fields = [
+        ["Рік створення", "year"], ["Країна створення", "country"],
+        ["Розробники", "developers"], ["Елементна база", "element_base"],
+        ["Кількість елементів", "element_count"], ["Мікропроцесор", "microprocessor"],
+        ["Маса, кг", "mass"], ["Розміри", "dimensions"], ["Площа, м²", "area"],
+        ["Швидкодія", "performance"], ["Обсяг пам’яті", "memory"],
+        ["Потужність, Вт", "power"], ["Основне призначення", "purpose"]
+    ];
+    const safeLink = (url, label) => {
+        const value = String(url || "").trim();
+        if (!/^https?:\/\/[^\s]+$/i.test(value)) return `<span class="text-[10px] font-semibold text-slate-500">${escapeHtml(value || "—")}</span>`;
+        return `<a href="${escapeHtml(value)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-black text-indigo-800 hover:bg-indigo-100"><i class="fa-solid fa-arrow-up-right-from-square"></i>${escapeHtml(label)}</a>`;
+    };
+    const cards = computers.map((computer, index) => `
+        <article class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <header class="border-b border-slate-200 bg-slate-900 px-3 py-2.5 text-white">
+                <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400">${escapeHtml(computer?.element_base || `Комп’ютер ${index + 1}`)}</div>
+                <div class="text-sm font-black">${escapeHtml(computer?.name || "—")}</div>
+            </header>
+            <dl class="divide-y divide-slate-100">
+                ${fields.map(([label, key]) => `<div class="grid grid-cols-[42%_58%] gap-2 px-3 py-2"><dt class="text-[9px] font-black uppercase tracking-wide text-slate-500">${escapeHtml(label)}</dt><dd class="break-words text-[10px] font-semibold text-slate-800">${escapeHtml(computer?.[key] || "—")}</dd></div>`).join("")}
+            </dl>
+            <footer class="flex flex-wrap gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2.5">
+                ${safeLink(computer?.photo_url, "Фотографія")}
+                ${safeLink(computer?.source_url, "Джерело")}
+            </footer>
+        </article>`).join("");
+    return `
+        <div class="mt-2 w-full rounded-2xl border border-amber-200 bg-amber-50/50 p-3 text-left" role="form" aria-label="Порівняльна таблиця еволюції комп’ютерів">
+            <div class="mb-3 flex items-center gap-2 text-sm font-black text-amber-950"><i class="fa-solid fa-timeline"></i> Еволюція комп’ютерної техніки</div>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">${cards}</div>
+        </div>`;
+}
+
 function formatSubmittedAnswerForTeacher(ans) {
     if (!ans) return "";
     if (ans.trim().startsWith("{")) {
         try {
             const payload = JSON.parse(ans);
+            if (payload?.type === "computer_evolution_form" || payload?.type === "computer_evolution_table") {
+                const form = renderComputerEvolutionForTeacher(payload);
+                if (form) return form;
+            }
             if (payload?.type === "pc_configuration") {
                 const form = renderPcConfigurationForTeacher(payload);
                 if (form) return form;
@@ -687,9 +728,12 @@ function openStudentModal(userId) {
         ` : "";
 
         item.className = `p-4 rounded-2xl border ${itemClass} transition`;
-        const correctAnswerDisplay = tp.correct_answer === "PC_CONFIGURATION_TABLE"
-            ? "Форма конфігурації"
-            : escapeHtml(tp.correct_answer);
+        const correctAnswerLabels = {
+            PC_CONFIGURATION_TABLE: "Форма конфігурації",
+            COMPUTER_EVOLUTION_TABLE: "Порівняльна форма",
+            COMPUTER_EVOLUTION_FORM: "Форма дослідження"
+        };
+        const correctAnswerDisplay = correctAnswerLabels[tp.correct_answer] || escapeHtml(tp.correct_answer);
         item.innerHTML = `
             <div class="flex items-center justify-between gap-2">
                 <div>

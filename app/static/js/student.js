@@ -2190,6 +2190,7 @@ function renderActiveTask() {
     const coordinatePlaneContainer = document.getElementById("coordinate-plane-container");
     const monitorComparisonContainer = document.getElementById("monitor-comparison-container");
     const pcConfigurationContainer = document.getElementById("pc-configuration-container");
+    const computerEvolutionContainer = document.getElementById("computer-evolution-container");
     const fractionFactorReductionContainer = document.getElementById("fraction-factor-reduction-container");
     const fractionMultiplicationContainer = document.getElementById("fraction-multiplication-container");
     const factorOutContainer = document.getElementById("factor-out-container");
@@ -2208,6 +2209,7 @@ function renderActiveTask() {
     if (coordinatePlaneContainer) coordinatePlaneContainer.classList.add("hidden");
     if (monitorComparisonContainer) monitorComparisonContainer.classList.add("hidden");
     if (pcConfigurationContainer) pcConfigurationContainer.classList.add("hidden");
+    if (computerEvolutionContainer) computerEvolutionContainer.classList.add("hidden");
     if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.add("hidden");
     if (fractionMultiplicationContainer) fractionMultiplicationContainer.classList.add("hidden");
     const fractionMultiplicationFinalWrap = document.getElementById("fraction-multiplication-final-wrap");
@@ -2267,6 +2269,7 @@ function renderActiveTask() {
     const isCoordinatePlanePoint = (task.task_type === "coordinate_plane_point");
     const isMonitorComparison = task.task_type === "monitor_comparison_table";
     const isPcConfiguration = task.task_type === "pc_configuration";
+    const isComputerEvolution = task.task_type === "computer_evolution_form";
     const isFractionFactorReduction = task.task_type === "fraction_factor_reduction";
     const isFractionMultiplication = task.task_type === "fraction_multiplication";
     const isFactorOutCommon = task.task_type === "factor_out_common";
@@ -2487,6 +2490,15 @@ function renderActiveTask() {
         if (mathKeypad) mathKeypad.classList.add("hidden");
         submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane mr-2"></i><span>Надіслати конфігурацію</span>`;
         renderPcConfiguration(task, options || {});
+    } else if (isComputerEvolution) {
+        if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
+        if (computerEvolutionContainer) computerEvolutionContainer.classList.remove("hidden");
+        if (answerForm) answerForm.classList.replace("max-w-md", "max-w-5xl");
+        if (signToggleBtn) signToggleBtn.classList.add("hidden");
+        if (fractionKeypad) fractionKeypad.classList.add("hidden");
+        if (mathKeypad) mathKeypad.classList.add("hidden");
+        submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane mr-2"></i><span>Надіслати п’ять форм</span>`;
+        renderComputerEvolutionForms(task, options || {});
     } else if (isFractionCommonDenom) {
         if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
         if (fractionCommonDenomContainer) fractionCommonDenomContainer.classList.remove("hidden");
@@ -3763,6 +3775,123 @@ function updateMonitorComparisonAnswer() {
     }
 }
 
+const computerEvolutionFields = [
+    ["name", "Назва комп’ютера", "Наприклад, Zuse Z3"],
+    ["year", "Рік створення", "1941"],
+    ["country", "Країна створення", "Німеччина"],
+    ["developers", "Розробники", "Імена або організація"],
+    ["element_base", "Елементна база", ""],
+    ["element_count", "Кількість реле, ламп, транзисторів або мікросхем", "Число з поясненням"],
+    ["microprocessor", "Модель мікропроцесора", "Модель, — або Немає даних"],
+    ["mass", "Маса, кг", "Значення, одиниця або Немає даних"],
+    ["dimensions", "Розміри, м × м × м", "Значення або Немає даних"],
+    ["area", "Займана площа, м²", "Значення або Немає даних"],
+    ["performance", "Швидкодія, операцій за секунду", "Значення з уточненням"],
+    ["memory", "Обсяг пам’яті", "Значення та одиниця"],
+    ["power", "Споживана потужність, Вт", "Значення або Немає даних"],
+    ["purpose", "Основне призначення", "Короткий опис"],
+    ["photo_url", "Фотографія комп’ютера", "URL фотографії або Немає даних"],
+    ["source_url", "Посилання на джерело інформації", "https://..."]
+];
+
+const computerEvolutionBases = [
+    ["Електромеханічні реле", "Zuse Z3, Harvard Mark I"],
+    ["Електронні лампи", "ENIAC, МЕОМ, UNIVAC I"],
+    ["Транзистори", "TRADIC, IBM 1401"],
+    ["Інтегральні схеми", "Apollo Guidance Computer, PDP-8/I"],
+    ["Мікропроцесори", "Micral N, Altair 8800, Apple I"]
+];
+
+function parseComputerEvolutionAnswer(rawAnswer) {
+    try {
+        const payload = JSON.parse(rawAnswer || "");
+        return payload?.type === "computer_evolution_form" && payload.computer ? payload : null;
+    } catch (error) {
+        return null;
+    }
+}
+
+function renderComputerEvolutionForms(task, options) {
+    const container = document.getElementById("computer-evolution-fields");
+    if (!container) return;
+    const computerIndex = Number(options.computer_index);
+    const base = options.element_base || computerEvolutionBases[computerIndex]?.[0] || "Технологічна категорія";
+    const examples = options.examples || computerEvolutionBases[computerIndex]?.[1] || "";
+    const savedComputer = parseComputerEvolutionAnswer(task.last_answer)?.computer || {};
+    container.replaceChildren();
+
+    const form = document.createElement("section");
+    form.className = "mx-auto w-full max-w-4xl overflow-hidden rounded-3xl border-2 border-slate-200 bg-white shadow-sm";
+    const header = document.createElement("div");
+    header.className = "bg-slate-900 px-4 py-4 text-white";
+    header.innerHTML = `<div class="text-[10px] font-bold uppercase tracking-widest text-amber-300">Форма ${computerIndex + 1} із 5</div><h4 class="mt-0.5 text-lg font-black"></h4><p class="mt-1 text-xs text-slate-300"></p><div class="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-700"><div id="computer-evolution-form-progress" class="h-full rounded-full bg-amber-400 transition-all" style="width:0%"></div></div>`;
+    header.querySelector("h4").textContent = base;
+    header.querySelector("p").textContent = `Приклади для пошуку: ${examples}`;
+    const fieldsGrid = document.createElement("div");
+    fieldsGrid.className = "grid grid-cols-1 gap-3 p-4 sm:grid-cols-2";
+
+    computerEvolutionFields.forEach(([field, label, placeholder]) => {
+        const longField = ["developers", "element_count", "performance", "memory", "purpose"].includes(field);
+        const fieldWrap = document.createElement("label");
+        fieldWrap.className = longField || ["photo_url", "source_url"].includes(field) ? "block sm:col-span-2" : "block";
+        const labelText = document.createElement("span");
+        labelText.className = "mb-1 block text-[10px] font-black uppercase tracking-wide text-slate-600";
+        labelText.textContent = label;
+        const input = longField ? document.createElement("textarea") : document.createElement("input");
+        input.dataset.evolutionField = field;
+        input.placeholder = placeholder;
+        input.autocomplete = "off";
+        input.value = field === "element_base" ? base : (savedComputer[field] || "");
+        input.readOnly = field === "element_base";
+        if (longField) input.rows = 2;
+        input.className = field === "element_base"
+            ? "w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 text-sm font-bold text-slate-700"
+            : "w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20";
+        input.addEventListener("input", updateComputerEvolutionAnswer);
+        fieldWrap.append(labelText, input);
+        fieldsGrid.appendChild(fieldWrap);
+    });
+    form.append(header, fieldsGrid);
+    container.appendChild(form);
+    updateComputerEvolutionAnswer();
+}
+
+function collectComputerEvolutionComputer() {
+    const computer = {};
+    document.querySelectorAll("#computer-evolution-fields [data-evolution-field]").forEach(input => {
+        computer[input.dataset.evolutionField] = input.value.trim();
+    });
+    return computer;
+}
+
+function updateComputerEvolutionAnswer() {
+    const task = tasksList[currentTaskIndex];
+    if (!task || task.task_type !== "computer_evolution_form") return;
+    let options = {};
+    try { options = typeof task.options === "string" ? JSON.parse(task.options) : (task.options || {}); } catch (error) {}
+    const computer = collectComputerEvolutionComputer();
+    const answer = JSON.stringify({type: "computer_evolution_form", computer_index: Number(options.computer_index), computer});
+    const answerInput = document.getElementById("answer-input");
+    if (answerInput) answerInput.value = answer;
+    task.last_answer = answer;
+    const filled = computerEvolutionFields.filter(([field]) => computer[field]).length;
+    const progress = document.getElementById("computer-evolution-form-progress");
+    if (progress) progress.style.width = `${Math.round(filled / computerEvolutionFields.length * 100)}%`;
+    const status = document.getElementById("computer-evolution-status");
+    if (status) status.textContent = `Заповнено ${filled} із ${computerEvolutionFields.length} полів форми.`;
+}
+
+function validateComputerEvolutionForm(computer, options) {
+    const missing = new Set(["—", "-", "немає даних"]);
+    if (computerEvolutionFields.some(([field]) => !computer[field])) return "Заповни всі поля цієї форми.";
+    if (computer.element_base !== options.element_base) return "Не змінюй елементну базу комп’ютера.";
+    const year = computer.year.toLocaleLowerCase();
+    if (!missing.has(year) && !/\b(?:18|19|20)\d{2}\b/.test(year)) return "Вкажи рік чотирма цифрами або напиши «Немає даних».";
+    if (!/^https?:\/\/\S+$/i.test(computer.source_url)) return "Додай повне посилання на джерело.";
+    if (!missing.has(computer.photo_url.toLocaleLowerCase()) && !/^https?:\/\/\S+$/i.test(computer.photo_url)) return "Для фотографії введи URL, «Немає даних» або «—».";
+    return "";
+}
+
 const pcConfigurationFieldDefinitions = [
     ["system_unit_url", "Посилання на системний блок", "url", "https://..."],
     ["processor", "Процесор", "text", "Наприклад, AMD Ryzen 5 5600G"],
@@ -3956,6 +4085,17 @@ async function handleAnswerSubmit(e) {
         const validationMessage = validatePcConfigurationSpecs(collectPcConfigurationSpecs(), Number(options.budget || 0));
         if (validationMessage) {
             showFeedback(false, validationMessage, "Перевір характеристики, посилання, ціни та підсумковий бюджет.");
+            return;
+        }
+    }
+
+    if (task.task_type === "computer_evolution_form") {
+        let options = {};
+        try { options = typeof task.options === "string" ? JSON.parse(task.options) : (task.options || {}); } catch (error) {}
+        updateComputerEvolutionAnswer();
+        const validationMessage = validateComputerEvolutionForm(collectComputerEvolutionComputer(), options);
+        if (validationMessage) {
+            showFeedback(false, validationMessage, "Використовуй «Немає даних» для відсутніх відомостей і «—» для характеристик, які не застосовуються.");
             return;
         }
     }

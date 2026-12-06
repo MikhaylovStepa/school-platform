@@ -2999,7 +2999,62 @@ class TestSchoolPlatform(unittest.TestCase):
         self.assertIn("У межах бюджету", teacher_js)
         teacher_room = self.client.get(f"/teacher/room/{room_code}")
         self.assertEqual(teacher_room.status_code, 200)
-        self.assertIn("teacher.js?v=20261130_pc_configuration_1", teacher_room.text)
+        self.assertIn("teacher.js?v=20261202_computer_evolution_forms_2", teacher_room.text)
+
+    def test_41_informatics_8class_computer_evolution_cabinet(self):
+        room_code = "info-8-computer-evolution"
+        hierarchy = self.client.get("/api/hierarchy").json()
+        grade8 = next(grade for grade in hierarchy["grades"] if grade["slug"] == "grade-8")
+        informatics = next(subject for subject in grade8["subjects"] if subject["slug"] == "informatics")
+        topic = next((entry for entry in informatics["topics"] if entry["room_code"] == room_code), None)
+        self.assertIsNotNone(topic)
+        self.assertEqual(topic["tasks_count"], 5)
+
+        auth = self.client.post("/api/auth/student-session", json={
+            "name": "Учень 8 класу (Еволюція комп’ютерів)",
+            "device_id": f"test-computer-evolution-{uuid.uuid4()}",
+            "grade_level": 8, "class_letter": "А"
+        }).json()
+        task_data = self.client.get(f"/api/tasks/topic/{room_code}?user_id={auth['user_id']}").json()
+        self.assertIn("Немає даних", task_data["topic"]["theory_content"])
+        tasks = task_data["tasks"]
+        self.assertEqual(len(tasks), 5)
+        self.assertTrue(all(task["task_type"] == "computer_evolution_form" for task in tasks))
+
+        bases = ["Електромеханічні реле", "Електронні лампи", "Транзистори", "Інтегральні схеми", "Мікропроцесори"]
+        names = ["Zuse Z3", "ENIAC", "IBM 1401", "Apollo Guidance Computer", "Altair 8800"]
+        years = ["1941", "1945", "1959", "1966", "1975"]
+        for index, (task, base, name, year) in enumerate(zip(tasks, bases, names, years), start=1):
+            computer = {
+                "name": name, "year": year, "country": "Немає даних",
+                "developers": "Немає даних", "element_base": base,
+                "element_count": "Немає даних", "microprocessor": "—",
+                "mass": "Немає даних", "dimensions": "Немає даних",
+                "area": "Немає даних", "performance": "Немає даних",
+                "memory": "Немає даних", "power": "Немає даних",
+                "purpose": "Історичні обчислення",
+                "photo_url": "Немає даних",
+                "source_url": f"https://example.com/computer-{index}"
+            }
+            answer = json.dumps({
+                "type": "computer_evolution_form", "computer_index": index - 1, "computer": computer
+            }, ensure_ascii=False)
+            submit = self.client.post("/api/tasks/submit", json={
+                "user_id": auth["user_id"], "task_id": task["id"],
+                "submitted_answer": answer, "room_code": room_code
+            })
+            self.assertTrue(submit.json()["is_correct"])
+
+        room = self.client.get(f"/room/{room_code}")
+        self.assertIn('id="computer-evolution-container"', room.text)
+        self.assertIn('id="computer-evolution-fields"', room.text)
+        self.assertNotIn('id="computer-evolution-head"', room.text)
+        student_js = Path("app/static/js/student.js").read_text(encoding="utf-8")
+        self.assertIn("renderComputerEvolutionForms", student_js)
+        self.assertIn("Форма ${computerIndex + 1} із 5", student_js)
+        teacher_js = Path("app/static/js/teacher.js").read_text(encoding="utf-8")
+        self.assertIn("renderComputerEvolutionForTeacher", teacher_js)
+        self.assertIn("Еволюція комп’ютерної техніки", teacher_js)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1558,6 +1558,14 @@
 
             <!-- Answer Input Form -->
             <form id="answer-form" onsubmit="handleAnswerSubmit(event)" class="space-y-4 max-w-md mx-auto">
+                <section id="computer-evolution-container" class="hidden max-w-7xl mx-auto space-y-4" aria-labelledby="computer-evolution-heading">
+                    <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                        <h3 id="computer-evolution-heading" class="font-black">П’ять форм дослідження історичних комп’ютерів</h3>
+                        <p class="mt-1">Заповни окрему форму для кожної технологічної категорії. Для відсутніх відомостей напиши «Немає даних», для характеристик, які не застосовуються, — «—».</p>
+                    </div>
+                    <div id="computer-evolution-fields" class="grid grid-cols-1 gap-5 xl:grid-cols-2"></div>
+                    <p id="computer-evolution-status" class="text-center text-sm font-semibold text-slate-600" aria-live="polite"></p>
+                </section>
                 <section id="pc-configuration-container" class="hidden max-w-4xl mx-auto space-y-4" aria-labelledby="pc-configuration-heading">
                     <div class="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
                         <h3 id="pc-configuration-heading" class="font-black">Таблиця конфігурації комп’ютера</h3>
@@ -1964,5 +1972,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/student.js?v=20261130_pc_configuration_1"></script>
+<script src="/static/js/student.js?v=20261202_computer_evolution_forms_2"></script>
 {% endblock %}
