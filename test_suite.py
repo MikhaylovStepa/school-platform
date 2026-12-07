@@ -44,7 +44,7 @@ class TestSchoolPlatform(unittest.TestCase):
         
         math = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
         self.assertIsNotNone(math)
-        self.assertEqual(len(math["topics"]), 35)
+        self.assertEqual(len(math["topics"]), 36)
 
         expected_room_codes = {
             "math-6-add", "math-6-add-2", "math-6-add-3",
@@ -63,7 +63,7 @@ class TestSchoolPlatform(unittest.TestCase):
             "math-6-fraction-common-denom", "math-6-fraction-add-sub",
             "math-6-coordinate-plane", "math-6-fraction-factor-reduction",
             "math-6-fraction-multiplication",
-            "math-6-factor-out"
+            "math-6-factor-out", "math-6-joint-work"
         }
         actual_room_codes = {t["room_code"] for t in math["topics"]}
         self.assertTrue(expected_room_codes.issubset(actual_room_codes))
@@ -87,6 +87,8 @@ class TestSchoolPlatform(unittest.TestCase):
                 self.assertEqual(topic["tasks_count"], 10)
             elif topic["room_code"] == "math-6-fraction-multiplication":
                 self.assertEqual(topic["tasks_count"], 10)
+            elif topic["room_code"] == "math-6-joint-work":
+                self.assertEqual(topic["tasks_count"], 6)
             elif topic["room_code"] == "math-6-factor-out":
                 self.assertEqual(topic["tasks_count"], 10)
             else:
@@ -1936,7 +1938,7 @@ class TestSchoolPlatform(unittest.TestCase):
         # In Grade 6, topics with 'fraction' or 'дроб' must NOT be archived; others must be archived
         for t in math_subj["topics"]:
             is_fraction_topic = "fraction" in t["slug"] or "дроб" in t["name"].lower()
-            if is_fraction_topic:
+            if is_fraction_topic or t["slug"] == "math-6-joint-work":
                 self.assertFalse(t["is_archived"], f"Topic {t['slug']} should NOT be archived")
             else:
                 self.assertTrue(t["is_archived"], f"Topic {t['slug']} should BE archived")

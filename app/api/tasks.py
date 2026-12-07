@@ -1,6 +1,7 @@
 import re
 import json
 import math
+from fractions import Fraction
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -328,7 +329,48 @@ def check_factor_out_answer(submitted: str, task_options: dict) -> bool:
         return False
     return normalize_factor_expression(result) == normalize_factor_expression(expected_result)
 
+def joint_work_errors(submitted, options):
+    payload = parse_structured_answer(submitted) or {}
+    amount, time1, time2 = (options.get(key) for key in ("amount", "time1", "time2"))
+    if not all(type(value) is int and value > 0 for value in (amount, time1, time2)):
+        return ["Умова задачі"]
+    rate1, rate2 = Fraction(amount, time1), Fraction(amount, time2)
+    total_rate = rate1 + rate2
+    errors = []
+    numbers = {
+        "amount": (amount, "обсяг A"), "time1": (time1, "час t1"), "time2": (time2, "час t2"),
+        "rate1": (rate1, "продуктивність p1"), "rate2": (rate2, "продуктивність p2"),
+        "rate": (total_rate, "спільна продуктивність P"), "time": (amount / total_rate, "кінцевий час T"),
+    }
+    for field, (expected, label) in numbers.items():
+        raw = payload.get(field)
+        value = re.sub(r"\s+", "", raw).replace(",", ".") if isinstance(raw, str) else ""
+        try:
+            valid = bool(re.fullmatch(r"\d{1,12}(?:[./]\d{1,12})?", value)) and Fraction(value) == expected
+        except ZeroDivisionError:
+            valid = False
+        if not valid:
+            errors.append(label)
+
+    formulas = {
+        "formula_time": ("t", {"a/p"}, "формула часу T"),
+        "formula_rate1": ("p1", {"a/t1"}, "формула p1"),
+        "formula_rate2": ("p2", {"a/t2"}, "формула p2"),
+        "formula_rate": ("p", {"p1+p2", "p2+p1"}, "формула P"),
+    }
+    for field, (symbol, expected, label) in formulas.items():
+        raw = payload.get(field)
+        value = re.sub(r"\s+", "", raw.casefold()) if isinstance(raw, str) else ""
+        value = value.translate(str.maketrans("арт₁₂:÷", "apt12//"))
+        value = value.removeprefix(f"{symbol}=")
+        if value not in expected:
+            errors.append(label)
+    return errors
+
+
 def task_feedback_hint(task_type: str) -> str:
+    if task_type == "joint_work":
+        return "Запиши формули через позначення з форми, а дроби вводь через риску, наприклад 1/6."
     if task_type == "computer_evolution_form":
         return "Обери по одному різному комп’ютеру для кожної елементної бази, заповни всі клітинки та додай посилання на джерела. Якщо відомостей немає, пиши «Немає даних», а якщо характеристика не застосовується — «—»."
     if task_type == "pc_configuration":
@@ -343,6 +385,8 @@ def task_feedback_hint(task_type: str) -> str:
 
 def check_answer_match(submitted: str, correct_spec: str, task_type: Optional[str] = None, task_options: Optional[dict] = None) -> bool:
     task_options = task_options if isinstance(task_options, dict) else {}
+    if task_type == "joint_work":
+        return not joint_work_errors(submitted, task_options)
     if task_type == "computer_evolution_form":
         return check_computer_evolution_form(submitted, task_options)
     if task_type == "pc_configuration":
@@ -707,7 +751,11 @@ async def submit_task_answer(req: SubmitAnswerRequest, db: Session = Depends(get
         task_options = json.loads(task.options_json) if task.options_json else {}
     except (TypeError, ValueError):
         task_options = {}
-    is_correct = check_answer_match(raw_submitted, task.correct_answer, task.task_type, task_options)
+    work_errors = joint_work_errors(raw_submitted, task_options) if task.task_type == "joint_work" else None
+    is_correct = (
+        not work_errors if work_errors is not None
+        else check_answer_match(raw_submitted, task.correct_answer, task.task_type, task_options)
+    )
 
     # Previous attempt count
     prev_attempts_count = db.query(TaskAttempt).filter_by(user_id=user.id, task_id=task.id).count()
@@ -773,7 +821,8 @@ async def submit_task_answer(req: SubmitAnswerRequest, db: Session = Depends(get
     return {
         "is_correct": is_correct,
         "attempt_number": attempt_num,
-        "hint": task_feedback_hint(task.task_type) if not is_correct else None,
+        "hint": ("Перевір: " + ", ".join(work_errors) + ".") if work_errors
+        else task_feedback_hint(task.task_type) if not is_correct else None,
         "message": message,
         "solved_count": solved_count,
         "total_tasks": total_tasks

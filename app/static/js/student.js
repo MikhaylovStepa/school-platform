@@ -2190,6 +2190,7 @@ function renderActiveTask() {
     const coordinatePlaneContainer = document.getElementById("coordinate-plane-container");
     const monitorComparisonContainer = document.getElementById("monitor-comparison-container");
     const pcConfigurationContainer = document.getElementById("pc-configuration-container");
+    const jointWorkSteps = document.getElementById("joint-work-steps");
     const computerEvolutionContainer = document.getElementById("computer-evolution-container");
     const fractionFactorReductionContainer = document.getElementById("fraction-factor-reduction-container");
     const fractionMultiplicationContainer = document.getElementById("fraction-multiplication-container");
@@ -2209,6 +2210,7 @@ function renderActiveTask() {
     if (coordinatePlaneContainer) coordinatePlaneContainer.classList.add("hidden");
     if (monitorComparisonContainer) monitorComparisonContainer.classList.add("hidden");
     if (pcConfigurationContainer) pcConfigurationContainer.classList.add("hidden");
+    jointWorkSteps.classList.add("hidden");
     if (computerEvolutionContainer) computerEvolutionContainer.classList.add("hidden");
     if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.add("hidden");
     if (fractionMultiplicationContainer) fractionMultiplicationContainer.classList.add("hidden");
@@ -2481,6 +2483,11 @@ function renderActiveTask() {
         if (mathKeypad) mathKeypad.classList.add("hidden");
         submitBtn.innerHTML = `<i class="fa-solid fa-check mr-2"></i><span>Надіслати таблицю</span>`;
         renderMonitorComparison(task);
+    } else if (task.task_type === "joint_work") {
+        inputGroupContainer.classList.add("hidden");
+        jointWorkSteps.classList.remove("hidden");
+        renderJointWorkSteps(task, options || {});
+        submitBtn.innerHTML = "<span>Перевірити розв’язання</span>";
     } else if (isPcConfiguration) {
         if (inputGroupContainer) inputGroupContainer.classList.add("hidden");
         if (pcConfigurationContainer) pcConfigurationContainer.classList.remove("hidden");
@@ -2658,7 +2665,8 @@ function renderActiveTask() {
     input.disabled = false;
     const waitsForProduct = isFractionMultiplication && options?.mode === "multiply_then_reduce"
         && !confirmedFractionProducts[task.id];
-    submitBtn.classList.toggle("hidden", waitsForProduct);
+    submitBtn.classList.toggle("hidden", waitsForProduct ||
+        (task.task_type === "joint_work" && jointWorkSteps.lastElementChild.classList.contains("hidden")));
     nextBtn.classList.add("hidden");
 
     attemptsIndicator.textContent = `Спроб: ${task.attempts_count || 0}`;
@@ -4046,6 +4054,88 @@ function showFeedback(isCorrect, message, hint) {
     }
 }
 
+function renderJointWorkSteps(task, options) {
+    const container = document.getElementById("joint-work-steps");
+    const rateUnit = options.amount === 1 ? "частина всієї роботи за год" : `${options.unit}/год`;
+    const stages = [
+        ["1. Дано", "Випиши числа з умови. Знайти потрібно T — час спільної роботи.", [
+            ["amount", `A — обсяг роботи (${options.unit})`],
+            ["time1", "t1 — час першого виконавця (год)"],
+            ["time2", "t2 — час другого виконавця (год)"]
+        ]],
+        ["2. Формула відповіді", "Використай A (весь обсяг) і P (спільна продуктивність). Познач ділення рискою / або двокрапкою.", [
+            ["formula_time", "T ="]
+        ]],
+        ["3. Проміжні формули", "Використай A, t1 і t2 для продуктивностей окремих виконавців. Для спільної продуктивності використай p1 і p2.", [
+            ["formula_rate1", "p1 ="], ["formula_rate2", "p2 ="], ["formula_rate", "P ="]
+        ]],
+        ["4. Обчислення", "Введи числа без одиниць. Точний дріб записуй через /, десятковий — через кому або крапку.", [
+            ["rate1", `p1 (${rateUnit})`], ["rate2", `p2 (${rateUnit})`],
+            ["rate", `P (${rateUnit})`], ["time", "T — відповідь (год)"]
+        ]]
+    ];
+    let saved = {};
+    try { saved = JSON.parse(task.last_answer || "{}") || {}; } catch {}
+    container.replaceChildren();
+
+    let unlocked = true;
+    stages.forEach(([title, instruction, fields], index) => {
+        const section = document.createElement("fieldset");
+        section.className = "space-y-3 rounded-2xl border border-slate-300 bg-slate-50 p-4";
+        section.classList.toggle("hidden", !unlocked);
+        const legend = document.createElement("legend");
+        legend.className = "px-2 font-bold text-slate-900";
+        legend.textContent = title;
+        const description = document.createElement("p");
+        description.className = "text-sm text-slate-700";
+        description.textContent = instruction;
+        section.append(legend, description);
+        for (const [key, label] of fields) {
+            const wrapper = document.createElement("label");
+            wrapper.className = "block text-sm font-semibold";
+            wrapper.textContent = label;
+            const input = document.createElement("input");
+            input.className = "mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2";
+            input.dataset.jointWork = key;
+            input.maxLength = 60;
+            input.autocomplete = "off";
+            input.value = saved[key] || "";
+            input.addEventListener("input", () => {
+                task.last_answer = JSON.stringify(collectJointWork());
+            });
+            wrapper.appendChild(input);
+            section.appendChild(wrapper);
+        }
+        if (index < stages.length - 1) {
+            const next = document.createElement("button");
+            next.type = "button";
+            next.className = "rounded-lg bg-indigo-700 px-3 py-2 text-sm font-bold text-white";
+            next.textContent = "Наступний крок";
+            next.addEventListener("click", () => {
+                const empty = Array.from(section.querySelectorAll("input")).find(input => !input.value.trim());
+                if (empty) {
+                    showFeedback(false, "Заповни всі поля цього кроку.", null);
+                    empty.focus();
+                    return;
+                }
+                document.getElementById("feedback-box").classList.add("hidden");
+                const following = section.nextElementSibling;
+                following.classList.remove("hidden");
+                following.querySelector("input").focus();
+                if (!following.nextElementSibling) document.getElementById("submit-btn").classList.remove("hidden");
+            });
+            section.appendChild(next);
+        }
+        container.appendChild(section);
+        unlocked = unlocked && fields.every(([key]) => saved[key]);
+    });
+}
+
+function collectJointWork() {
+    return Object.fromEntries(Array.from(document.querySelectorAll("[data-joint-work]"),
+        input => [input.dataset.jointWork, input.value.trim()]));
+}
+
 async function handleAnswerSubmit(e) {
     if (e) e.preventDefault();
     const task = tasksList[currentTaskIndex];
@@ -4196,6 +4286,13 @@ async function handleAnswerSubmit(e) {
             denominator: state.denominator,
             steps: state.steps
         });
+    } else if (task.task_type === "joint_work") {
+        const steps = collectJointWork();
+        if (Object.values(steps).some(value => !value)) {
+            showFeedback(false, "Заповни всі кроки розв’язання.", null);
+            return;
+        }
+        answer = JSON.stringify(steps);
     } else if (task.task_type === "factor_out_common") {
         const result = document.getElementById("factor-out-result-input")?.value.trim() || "";
         if (!result) {
