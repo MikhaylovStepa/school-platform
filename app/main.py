@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import engine, Base, SessionLocal
 from app.seed_data import seed_database
+from app.pc_catalog import MONITOR_CATALOG, PC_CATALOG
 from app.websocket_manager import manager
 from app.api import auth, hierarchy, tasks, teacher, presence, device_reports
 
@@ -72,6 +73,14 @@ async def student_room_page(room_code: str, request: Request):
 @app.get("/teacher/room/{room_code}", response_class=HTMLResponse)
 async def teacher_room_page(room_code: str, request: Request):
     return templates.TemplateResponse(request=request, name="teacher_cabinet.html", context={"room_code": room_code})
+
+@app.get("/catalog/pc", response_class=HTMLResponse)
+async def pc_catalog_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="pc_catalog.html",
+        context={"computers": PC_CATALOG, "monitors": MONITOR_CATALOG},
+    )
 
 # Real-Time WebSocket Endpoint
 @app.websocket("/ws/room/{room_code}/{client_type}/{user_id}")

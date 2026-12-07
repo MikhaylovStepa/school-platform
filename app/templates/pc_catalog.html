@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Каталог системних блоків і моніторів</title>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f1f5f9; color: #172033; font: 1rem/1.5 system-ui, sans-serif; }
+    main { max-width: 74rem; margin: auto; padding: 1.25rem; }
+    h1 { line-height: 1.15; }
+    a { color: #263d9e; }
+    nav { display: flex; flex-wrap: wrap; gap: 1rem; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+    article { background: white; border: 1px solid #cbd5e1; border-radius: 1rem; padding: 1rem; }
+    article:target { outline: 3px solid #465bd1; }
+    h3 { font-size: 1.05rem; margin: 0 0 .65rem; }
+    dl { margin: 0; }
+    dl div { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; padding: .25rem 0; border-bottom: 1px solid #e2e8f0; }
+    dt { color: #475569; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    .price { font-size: 1.2rem; font-weight: 700; margin: .75rem 0 .25rem; }
+    .source { font-size: .85rem; }
+</style>
+<main>
+    <a href="/room/info-8-pc-configuration">До завдання «Конфігурація комп’ютера під потребу»</a>
+    <h1>Каталог системних блоків і моніторів</h1>
+    <p>Для завдання використовуй ціни з цього каталогу. Скопіюй адресу посилання з назви обраної моделі та встав її у форму. Локальні картки відкриваються без інтернету.</p>
+    <p>Ціни зафіксовано для уроку за пропозиціями продавців і даними закупівель.</p>
+    <nav aria-label="Розділи каталогу">
+        <a href="#computers">Системні блоки</a>
+        <a href="#monitors">Монітори</a>
+    </nav>
+
+    {% macro spec(label, value) %}
+        <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {% endmacro %}
+    {% macro price_and_source(price, source) %}
+        <p class="price">{{ ('{:,.0f}' if price == price|int else '{:,.2f}').format(price).replace(',', ' ').replace('.', ',') }} грн</p>
+        <a class="source" href="{{ source }}" target="_blank" rel="noopener noreferrer">Джерело даних (інтернет)</a>
+    {% endmacro %}
+
+    <section aria-labelledby="computers">
+        <h2 id="computers">Системні блоки</h2>
+        <div class="cards">
+        {% for id, model, cpu, cores, ghz, ram, ssd, gpu, gpu_type, vram, price, source in computers %}
+            <article id="{{ id }}">
+                <h3><a href="#{{ id }}">{{ model }}</a></h3>
+                <dl>
+                    {{ spec('Процесор', cpu) }}
+                    {{ spec('Кількість ядер', cores) }}
+                    {{ spec('Базова частота, ГГц', ghz) }}
+                    {{ spec('RAM, ГБ', ram) }}
+                    {{ spec('SSD, ГБ', ssd) }}
+                    {{ spec('Відеоадаптер', gpu) }}
+                    {{ spec('Тип відеоадаптера', gpu_type) }}
+                    {{ spec('Відеопам’ять', vram) }}
+                </dl>
+                {{ price_and_source(price, source) }}
+            </article>
+        {% endfor %}
+        </div>
+    </section>
+
+    <section aria-labelledby="monitors">
+        <h2 id="monitors">Монітори</h2>
+        <div class="cards">
+        {% for id, model, diagonal, resolution, hz, price, source in monitors %}
+            <article id="{{ id }}">
+                <h3><a href="#{{ id }}">{{ model }}</a></h3>
+                <dl>
+                    {{ spec('Діагональ, дюйми', diagonal) }}
+                    {{ spec('Роздільна здатність', resolution) }}
+                    {{ spec('Частота оновлення, Гц', hz) }}
+                </dl>
+                {{ price_and_source(price, source) }}
+            </article>
+        {% endfor %}
+        </div>
+    </section>
+</main>
+</html>
