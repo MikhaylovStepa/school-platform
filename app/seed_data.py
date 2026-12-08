@@ -7263,6 +7263,52 @@ $$\\text{SSD / HDD (Збережений файл)} \\longrightarrow \\text{RAM 
         for order, (question, amount, time1, time2, unit) in enumerate(joint_work_examples, start=1)
     ])
 
+    fraction_of_number_topic = upsert_new_topic(
+        subject.id, "math-6-fraction-of-number", "Знаходження дробу від числа і числа за його відомим дробом",
+        "math-6-fraction-of-number", "10 обчислень і 5 текстових задач зі схемою та рівнянням.",
+        """### Як знайти дріб від числа або число за його дробом
+
+Щоб знайти дріб від числа, помнож число на дріб. Щоб знайти ціле за відомою частиною, поділи значення частини на дріб.
+
+У текстовій задачі запиши ціле число ліворуч, а значення його частини — праворуч. Над стрілкою запиши дріб, який показує, яку частину беруть від цілого. Невідоме познач через **x**. Рівняння складається за правилом **ціле × дріб = частина**.
+
+**Приклад 1.** Знайди 3/4 від 20. Схема: 20 → (3/4) → x. Рівняння: 20 × 3/4 = x. Відповідь: 15.
+
+**Приклад 2.** 15 становить 3/4 від невідомого числа. Схема: x → (3/4) → 15. Рівняння: x × 3/4 = 15. На чернетці ділимо 15 на 3/4 і отримуємо 20. Відповідь: 20.
+""",
+        37,
+    )
+    fraction_of_number_tasks = []
+    for order, (numerator, denominator, whole) in enumerate([
+        (2, 3, 18), (3, 5, 40), (5, 8, 64), (7, 10, 90), (4, 9, 54),
+        (3, 4, 48), (2, 7, 63), (5, 6, 42), (7, 12, 60), (5, 9, 81),
+    ], start=1):
+        part = whole * numerator // denominator
+        direct = order <= 5
+        fraction = f"\\frac{{{numerator}}}{{{denominator}}}"
+        fraction_of_number_tasks.append({
+            "task_order": order, "task_type": "fraction_input",
+            "question": f"Скільки становить {fraction} від числа {whole}?" if direct else
+                        f"Число {part} становить {fraction} від числа a. Чому дорівнює a?",
+            "correct_answer": str(part if direct else whole),
+            "hint": "Помнож число на дріб." if direct else "Поділи значення частини на дріб.",
+        })
+    for order, (question, numerator, denominator, known, find_whole, unit) in enumerate([
+        ("У книжці 120 сторінок. Оленка прочитала 3/5 усіх сторінок. Скільки сторінок вона прочитала?", 3, 5, 120, False, "сторінок"),
+        ("За перший день велосипедист проїхав 24 км. Це 2/3 усього маршруту. Яка довжина маршруту?", 2, 3, 24, True, "км"),
+        ("У коробці 56 олівців. Сині олівці становлять 3/8 від усіх олівців. Скільки синіх олівців у коробці?", 3, 8, 56, False, "олівців"),
+        ("У бак налили 35 л води. Це 5/7 його місткості. Яка місткість бака?", 5, 7, 35, True, "л"),
+        ("У саду росте 48 дерев. Яблуні становлять 5/12 від усіх дерев. Скільки яблунь росте в саду?", 5, 12, 48, False, "яблунь"),
+    ], start=11):
+        fraction_of_number_tasks.append({
+            "task_order": order, "task_type": "fraction_word_equation",
+            "question": question, "correct_answer": "FRACTION_WORD_EQUATION",
+            "options_json": json.dumps(dict(numerator=numerator, denominator=denominator,
+                                            known=known, find_whole=find_whole, unit=unit), ensure_ascii=False),
+            "hint": "Ціле число помнож на дріб, щоб отримати значення частини.",
+        })
+    upsert_topic_tasks(db, fraction_of_number_topic.id, fraction_of_number_tasks)
+
     pc_configuration_theory = """### Практична робота: конфігурація комп’ютера під потребу
 
 У цій роботі потрібно підібрати **системний блок і монітор** для трьох різних сценаріїв. Загальна ціна обох товарів не повинна перевищувати бюджет завдання. Скористайся [локальним каталогом](/catalog/pc) або картками товарів українських магазинів. У форму вставляй прямі посилання саме на обрані моделі.

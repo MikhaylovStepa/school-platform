@@ -1559,6 +1559,32 @@
             <!-- Answer Input Form -->
             <form id="answer-form" onsubmit="handleAnswerSubmit(event)" class="space-y-4 max-w-md mx-auto">
                 <section id="joint-work-steps" class="hidden space-y-4" aria-label="Покрокове розв’язання"></section>
+                <section id="fraction-word-steps" class="hidden space-y-4 text-sm" aria-label="Розв’язання текстової задачі">
+                    <fieldset class="rounded-2xl border border-slate-300 bg-slate-50 p-4">
+                        <legend class="px-2 font-bold">1. Дано</legend>
+                        <p class="mb-3">Запиши відомі значення без одиниць, а невідоме познач через x.</p>
+                        <div class="grid grid-cols-3 items-end gap-2 pb-5 text-center">
+                            <label class="font-semibold">Ціле число
+                                <input data-fraction-word="whole" maxlength="60" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-center">
+                            </label>
+                            <label class="relative font-semibold">Дріб від числа
+                                <input data-fraction-word="ratio" maxlength="60" autocomplete="off" placeholder="m/n" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-center">
+                                <span class="absolute inset-x-0 -bottom-5 block text-xl leading-none text-indigo-700" aria-hidden="true">⟶</span>
+                            </label>
+                            <label class="font-semibold">Значення частини
+                                <input data-fraction-word="part" maxlength="60" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-300 p-2 text-center">
+                            </label>
+                        </div>
+                    </fieldset>
+                    <label class="block font-bold">2. Рівняння з x
+                        <span class="block font-normal text-slate-600">Ціле × дріб = частина. Для множення можна ввести *. Напиши обидві частини рівняння зі знаком =.</span>
+                        <input data-fraction-word="equation" maxlength="100" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-300 p-2">
+                    </label>
+                    <label class="block font-bold">3. Відповідь <span id="fraction-word-unit"></span>
+                        <span class="block font-normal text-slate-600">Розв’яжи рівняння на чернетці, а сюди впиши знайдене число.</span>
+                        <input data-fraction-word="answer" maxlength="60" autocomplete="off" class="mt-1 w-full rounded-lg border border-slate-300 p-2">
+                    </label>
+                </section>
                 <section id="computer-evolution-container" class="hidden max-w-7xl mx-auto space-y-4" aria-labelledby="computer-evolution-heading">
                     <div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
                         <h3 id="computer-evolution-heading" class="font-black">П’ять форм дослідження історичних комп’ютерів</h3>
@@ -1975,5 +2001,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/student.js?v=20261207_joint_work"></script>
+<script src="/static/js/student.js?v=20261207_fraction_of_number"></script>
 {% endblock %}

@@ -329,6 +329,50 @@ def check_factor_out_answer(submitted: str, task_options: dict) -> bool:
         return False
     return normalize_factor_expression(result) == normalize_factor_expression(expected_result)
 
+def fraction_word_errors(submitted, options):
+    payload = parse_structured_answer(submitted) or {}
+    numerator, denominator, known = (options.get(key) for key in ("numerator", "denominator", "known"))
+    if not all(type(value) is int and value > 0 for value in (numerator, denominator, known)):
+        return ["умову задачі"]
+    ratio = Fraction(numerator, denominator)
+    find_whole = options.get("find_whole")
+    whole, part = ("x", Fraction(known)) if find_whole else (Fraction(known), "x")
+
+    def normalize(value):
+        if not isinstance(value, str) or len(value) > 100:
+            return ""
+        return re.sub(r"\s+", "", value.lower()).translate(str.maketrans("х×·,", "x**."))
+
+    def term(value):
+        value = value.strip("()")
+        if value == "x":
+            return value
+        if not re.fullmatch(r"\d+(?:[./]\d+)?", value):
+            return None
+        try:
+            return Fraction(value)
+        except ZeroDivisionError:
+            return None
+
+    errors = [
+        label for key, expected, label in (
+            ("whole", whole, "ціле число"), ("ratio", ratio, "дріб над стрілкою"),
+            ("part", part, "значення частини"),
+            ("answer", known / ratio if find_whole else known * ratio, "відповідь")
+        ) if term(normalize(payload.get(key))) != expected
+    ]
+    equation = normalize(payload.get("equation")).split("=")
+    if len(equation) == 2:
+        for product, result in (equation, equation[::-1]):
+            product = re.sub(r"(?<=[\d)])x$", "*x", product)
+            factors = product.split("*")
+            if len(factors) == 2 and term(result) == part:
+                if [term(factor) for factor in factors] in ([whole, ratio], [ratio, whole]):
+                    return errors
+    errors.append("рівняння")
+    return errors
+
+
 def joint_work_errors(submitted, options):
     payload = parse_structured_answer(submitted) or {}
     amount, time1, time2 = (options.get(key) for key in ("amount", "time1", "time2"))
@@ -385,6 +429,8 @@ def task_feedback_hint(task_type: str) -> str:
 
 def check_answer_match(submitted: str, correct_spec: str, task_type: Optional[str] = None, task_options: Optional[dict] = None) -> bool:
     task_options = task_options if isinstance(task_options, dict) else {}
+    if task_type == "fraction_word_equation":
+        return not fraction_word_errors(submitted, task_options)
     if task_type == "joint_work":
         return not joint_work_errors(submitted, task_options)
     if task_type == "computer_evolution_form":
@@ -752,6 +798,8 @@ async def submit_task_answer(req: SubmitAnswerRequest, db: Session = Depends(get
     except (TypeError, ValueError):
         task_options = {}
     work_errors = joint_work_errors(raw_submitted, task_options) if task.task_type == "joint_work" else None
+    if task.task_type == "fraction_word_equation":
+        work_errors = fraction_word_errors(raw_submitted, task_options)
     is_correct = (
         not work_errors if work_errors is not None
         else check_answer_match(raw_submitted, task.correct_answer, task.task_type, task_options)

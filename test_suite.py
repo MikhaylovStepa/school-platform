@@ -44,7 +44,7 @@ class TestSchoolPlatform(unittest.TestCase):
         
         math = next((s for s in grade6["subjects"] if s["slug"] == "math"), None)
         self.assertIsNotNone(math)
-        self.assertEqual(len(math["topics"]), 36)
+        self.assertEqual(len(math["topics"]), 37)
 
         expected_room_codes = {
             "math-6-add", "math-6-add-2", "math-6-add-3",
@@ -63,7 +63,7 @@ class TestSchoolPlatform(unittest.TestCase):
             "math-6-fraction-common-denom", "math-6-fraction-add-sub",
             "math-6-coordinate-plane", "math-6-fraction-factor-reduction",
             "math-6-fraction-multiplication",
-            "math-6-factor-out", "math-6-joint-work"
+            "math-6-factor-out", "math-6-joint-work", "math-6-fraction-of-number"
         }
         actual_room_codes = {t["room_code"] for t in math["topics"]}
         self.assertTrue(expected_room_codes.issubset(actual_room_codes))
@@ -89,6 +89,8 @@ class TestSchoolPlatform(unittest.TestCase):
                 self.assertEqual(topic["tasks_count"], 10)
             elif topic["room_code"] == "math-6-joint-work":
                 self.assertEqual(topic["tasks_count"], 6)
+            elif topic["room_code"] == "math-6-fraction-of-number":
+                self.assertEqual(topic["tasks_count"], 15)
             elif topic["room_code"] == "math-6-factor-out":
                 self.assertEqual(topic["tasks_count"], 10)
             else:

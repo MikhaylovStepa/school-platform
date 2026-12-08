@@ -2191,6 +2191,7 @@ function renderActiveTask() {
     const monitorComparisonContainer = document.getElementById("monitor-comparison-container");
     const pcConfigurationContainer = document.getElementById("pc-configuration-container");
     const jointWorkSteps = document.getElementById("joint-work-steps");
+    const fractionWordSteps = document.getElementById("fraction-word-steps");
     const computerEvolutionContainer = document.getElementById("computer-evolution-container");
     const fractionFactorReductionContainer = document.getElementById("fraction-factor-reduction-container");
     const fractionMultiplicationContainer = document.getElementById("fraction-multiplication-container");
@@ -2211,6 +2212,7 @@ function renderActiveTask() {
     if (monitorComparisonContainer) monitorComparisonContainer.classList.add("hidden");
     if (pcConfigurationContainer) pcConfigurationContainer.classList.add("hidden");
     jointWorkSteps.classList.add("hidden");
+    fractionWordSteps.classList.add("hidden");
     if (computerEvolutionContainer) computerEvolutionContainer.classList.add("hidden");
     if (fractionFactorReductionContainer) fractionFactorReductionContainer.classList.add("hidden");
     if (fractionMultiplicationContainer) fractionMultiplicationContainer.classList.add("hidden");
@@ -2483,6 +2485,16 @@ function renderActiveTask() {
         if (mathKeypad) mathKeypad.classList.add("hidden");
         submitBtn.innerHTML = `<i class="fa-solid fa-check mr-2"></i><span>Надіслати таблицю</span>`;
         renderMonitorComparison(task);
+    } else if (task.task_type === "fraction_word_equation") {
+        inputGroupContainer.classList.add("hidden");
+        fractionWordSteps.classList.remove("hidden");
+        document.getElementById("fraction-word-unit").textContent = options?.unit ? `(${options.unit})` : "";
+        let saved = {};
+        try { saved = JSON.parse(task.last_answer || "{}") || {}; } catch {}
+        fractionWordSteps.querySelectorAll("[data-fraction-word]").forEach(field => {
+            field.value = saved[field.dataset.fractionWord] || "";
+            field.oninput = () => { task.last_answer = JSON.stringify(collectFractionWordSteps()); };
+        });
     } else if (task.task_type === "joint_work") {
         inputGroupContainer.classList.add("hidden");
         jointWorkSteps.classList.remove("hidden");
@@ -4131,6 +4143,11 @@ function renderJointWorkSteps(task, options) {
     });
 }
 
+function collectFractionWordSteps() {
+    return Object.fromEntries(Array.from(document.querySelectorAll("[data-fraction-word]"),
+        input => [input.dataset.fractionWord, input.value.trim()]));
+}
+
 function collectJointWork() {
     return Object.fromEntries(Array.from(document.querySelectorAll("[data-joint-work]"),
         input => [input.dataset.jointWork, input.value.trim()]));
@@ -4286,6 +4303,13 @@ async function handleAnswerSubmit(e) {
             denominator: state.denominator,
             steps: state.steps
         });
+    } else if (task.task_type === "fraction_word_equation") {
+        const steps = collectFractionWordSteps();
+        if (Object.values(steps).some(value => !value)) {
+            showFeedback(false, "Заповни схему, запиши рівняння та введи відповідь.", null);
+            return;
+        }
+        answer = JSON.stringify(steps);
     } else if (task.task_type === "joint_work") {
         const steps = collectJointWork();
         if (Object.values(steps).some(value => !value)) {
